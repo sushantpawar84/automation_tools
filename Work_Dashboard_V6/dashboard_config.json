@@ -1,0 +1,13 @@
+{
+  "workbookPath": "C:\\Users\\f7tl9mb\\OneDrive - Fiserv Corp\\Documents\\Sushant_Work_and_Talking_Points_Tracker_Ready.xlsx",
+  "taskSheet": "Task Tracker",
+  "headerRow": 3,
+  "columns": {
+    "Task / Outcome": "Task / Outcome",
+    "Status": "Status",
+    "Task ID": "Task ID",
+    "Start Date": "Start Date",
+    "Last Updated": "Last Updated",
+    "Closure Evidence / Notes": "Closure Evidence / Notes"
+  }
+}

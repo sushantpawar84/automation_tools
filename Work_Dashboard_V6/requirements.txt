@@ -1,0 +1,3 @@
+openpyxl>=3.1
+# Windows only: lets the dashboard work on a workbook while it is open in desktop Excel.
+pywin32>=306; sys_platform == "win32"
