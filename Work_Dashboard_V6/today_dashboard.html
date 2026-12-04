@@ -101,6 +101,16 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
 .spinner{width:54px;height:54px;border:6px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .credit{max-width:1440px;margin:0 auto 18px;padding:10px 18px;text-align:center;font-size:12px;color:#607089;border-top:1px solid #d5dde7}
+.ownerRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 12px;background:#f1f5fa;margin:4px 0;border:1px solid transparent;border-radius:6px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.ownerRow:hover{border-color:var(--blue);background:#eef5fc}
+.ownOpen{color:#9b5800;font-weight:600}.ownClosed{color:var(--green);font-weight:600}
+.ownerTable{width:100%;border-collapse:collapse}
+.ownerTable th,.ownerTable td{padding:8px;border-bottom:1px solid #e3e9f0;text-align:left;vertical-align:top}
+.ownerTable th{background:#f1f5fa;color:var(--navy);font-size:12px;text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0}
+.ownerTable td:nth-child(1),.ownerTable td:nth-child(3),.ownerTable td:nth-child(4),.ownerTable td:nth-child(5){white-space:nowrap}
+.ownerTable .closedRow td{color:#7a8797}
+.ownerTable .overdue{color:var(--red);font-weight:700}
+.status.closedSt{background:#e7f4ee;color:var(--green)}
 @media(max-width:860px){.layout{grid-template-columns:1fr}.side{position:static}.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -243,7 +253,7 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
       <canvas id="priorityChart" style="max-width:100%;max-height:300px"></canvas>
     </div>
     <div style="margin-bottom:20px">
-      <h3>Owner Workload</h3>
+      <h3>Owner Workload <span class="small">(click an owner to see their tasks)</span></h3>
       <div id="ownerStats" style="margin-top:10px"></div>
     </div>
     <div style="margin-bottom:20px">
@@ -251,6 +261,11 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
       <div id="dueDateStats" style="margin-top:10px"></div>
     </div>
   </div>
+</dialog>
+
+<dialog id="ownerDlg" style="width:min(980px,96vw)">
+  <div class="head"><b id="ownerTitle">Owner tasks</b><button class="btn grey" onclick="ownerDlg.close()">Close</button></div>
+  <div class="body" id="ownerList" style="max-height:70vh;overflow:auto"></div>
 </dialog>
 
 <script>
@@ -656,35 +671,44 @@ async function saveEdit(e){
 }
 
 /* ---- reports ---- */
+let reportTasks=[];
+const STATUS_COLORS={'not started':'#95a5a6','ready':'#5dade2','in progress':'#e88b19','waiting':'#c0392b','blocked':'#8e251c',
+  'ready for validation':'#6d5bd0','completed':'#16835b','closed':'#17365d','cancelled':'#7f8c8d'};
+const EXTRA_COLORS=['#2f75b5','#f39c12','#1abc9c','#d35400','#8e44ad','#34495e'];
+const isClosed=t=>done.includes(String(t.Status||'').trim().toLowerCase());
 async function openReports(){
   if(!data||!data.today)return show('Load tasks first');
-  reportsDlg.showModal();
-  setTimeout(renderReports, 100);
+  busy('Loading reports...');
+  try{
+    hideErr();
+    const x=await post({action:'completedTasks'},90000);
+    const byId=new Map();
+    for(const t of [...(data.allTasks||[]),...(x.tasks||[])])byId.set(String(t['Task ID']),t);
+    reportTasks=[...byId.values()];
+    reportsDlg.showModal();
+    setTimeout(renderReports,100);
+  }catch(e){show(e.message)}finally{busy('')}
 }
 function renderReports(){
-  const allTasks=[...data.today,...data.available,...Object.values(data.plan).flat()];
-  const statuses={};
-  const priorities={};
-  const owners={};
-  const dueStats={overdue:0,thisWeek:0,thisMonth:0,later:0};
-  const now=new Date(data.todayDate);
-  
-  allTasks.forEach(t=>{
-    const st=String(t.Status||'Not Started').toLowerCase();
+  const statuses={},priorities={},owners={};
+  const dueStats={overdue:0,thisWeek:0,thisMonth:0,later:0,noDue:0,closed:0};
+  const now=new Date(data.todayDate+'T00:00:00'),day=24*60*60*1000;
+  reportTasks.forEach(t=>{
+    const st=String(t.Status||'Not Started').trim()||'Not Started';
     statuses[st]=(statuses[st]||0)+1;
-    const pr=String(t.Priority||'Medium');
+    const pr=String(t.Priority||'Not set');
     priorities[pr]=(priorities[pr]||0)+1;
-    const own=String(t.Owner||'Unassigned');
-    owners[own]=(owners[own]||0)+1;
-    if(t['Due Date']){
-      const due=new Date(t['Due Date']+'T00:00:00');
-      if(due<now)dueStats.overdue++;
-      else if(due<=new Date(now.getTime()+7*24*60*60*1000))dueStats.thisWeek++;
-      else if(due<=new Date(now.getTime()+30*24*60*60*1000))dueStats.thisMonth++;
-      else dueStats.later++;
-    }
+    const own=String(t.Owner||'').trim()||'Unassigned';
+    const o=owners[own]||(owners[own]={open:0,closed:0});
+    if(isClosed(t)){o.closed++;dueStats.closed++;return}
+    o.open++;
+    if(!t['Due Date']){dueStats.noDue++;return}
+    const due=new Date(t['Due Date']+'T00:00:00');
+    if(due<now)dueStats.overdue++;
+    else if(due<=new Date(now.getTime()+7*day))dueStats.thisWeek++;
+    else if(due<=new Date(now.getTime()+30*day))dueStats.thisMonth++;
+    else dueStats.later++;
   });
-  
   renderStatusChart(statuses);
   renderPriorityChart(priorities);
   renderOwnerStats(owners);
@@ -693,32 +717,51 @@ function renderReports(){
 function renderStatusChart(statuses){
   const ctx=$('statusChart').getContext('2d');
   const labels=Object.keys(statuses);
-  const data=Object.values(statuses);
-  const colors=['#16835b','#e88b19','#2f75b5','#c0392b','#17365d'];
+  const values=Object.values(statuses);
+  let extra=0;
+  const colors=labels.map(l=>STATUS_COLORS[l.toLowerCase()]||EXTRA_COLORS[extra++%EXTRA_COLORS.length]);
   if(ctx.canvas.chart)ctx.canvas.chart.destroy();
-  ctx.canvas.chart=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false}});
+  ctx.canvas.chart=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false}});
 }
 function renderPriorityChart(priorities){
   const ctx=$('priorityChart').getContext('2d');
   const labels=Object.keys(priorities);
-  const data=Object.values(priorities);
+  const values=Object.values(priorities);
   const priorityColors={'Urgent':'#c0392b','Critical':'#e88b19','High':'#f39c12','Medium':'#2f75b5','Low':'#95a5a6'};
   const colors=labels.map(l=>priorityColors[l]||'#2f75b5');
   if(ctx.canvas.chart)ctx.canvas.chart.destroy();
-  ctx.canvas.chart=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Tasks',data,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y'}});
+  ctx.canvas.chart=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Tasks',data:values,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y'}});
 }
 function renderOwnerStats(owners){
-  $('ownerStats').innerHTML=Object.entries(owners).map(([owner,count])=>
-    `<div style="padding:8px;background:#f1f5fa;margin:4px 0;border-radius:6px"><b>${esc(owner)}</b>: ${count} task(s)</div>`
-  ).join('');
+  const rows=Object.entries(owners).sort((a,b)=>(b[1].open+b[1].closed)-(a[1].open+a[1].closed));
+  $('ownerStats').innerHTML=rows.length?rows.map(([owner,c])=>
+    `<button type="button" class="ownerRow" title="Show tasks for ${esc(owner)}" onclick="openOwnerTasks(${q(owner)})">
+      <b>${esc(owner)}</b><span>${c.open+c.closed} task(s) · <span class="ownOpen">${c.open} open</span> · <span class="ownClosed">${c.closed} closed</span></span></button>`
+  ).join(''):'<div class="small">No tasks.</div>';
+}
+function openOwnerTasks(owner){
+  const list=reportTasks.filter(t=>(String(t.Owner||'').trim()||'Unassigned')===owner)
+    .sort((a,b)=>isClosed(a)-isClosed(b)||String(a['Due Date']||'9999').localeCompare(String(b['Due Date']||'9999')));
+  const today=data.todayDate;
+  $('ownerTitle').textContent=`${owner} - ${list.length} task(s)`;
+  $('ownerList').innerHTML=list.length?`<table class="ownerTable"><thead><tr><th>Task ID</th><th>Task</th><th>Start Date</th><th>Due Date</th><th>Status</th></tr></thead><tbody>`+
+    list.map(t=>{
+      const closed=isClosed(t),overdue=!closed&&t['Due Date']&&t['Due Date']<today;
+      return `<tr class="${closed?'closedRow':''}"><td>${esc(t['Task ID'])}</td><td>${esc(t['Task / Outcome'])}</td>
+        <td>${esc(t['Start Date']||'-')}</td><td class="${overdue?'overdue':''}">${esc(t['Due Date']||'-')}</td>
+        <td><span class="status ${closed?'closedSt':''}">${esc(t.Status||'Not Started')}</span></td></tr>`;
+    }).join('')+'</tbody></table>':'<div class="small">No tasks for this owner.</div>';
+  ownerDlg.showModal();
 }
 function renderDueDateStats(stats){
   $('dueDateStats').innerHTML=`
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
       <div style="padding:10px;background:#fde8e7;border-radius:6px"><b>${stats.overdue}</b> overdue</div>
-      <div style="padding:10px;background:#fff0d7;border-radius:6px"><b>${stats.thisWeek}</b> this week</div>
-      <div style="padding:10px;background:#eef5fc;border-radius:6px"><b>${stats.thisMonth}</b> this month</div>
-      <div style="padding:10px;background:#e8f4f1;border-radius:6px"><b>${stats.later}</b> later</div>
+      <div style="padding:10px;background:#fff0d7;border-radius:6px"><b>${stats.thisWeek}</b> due this week</div>
+      <div style="padding:10px;background:#eef5fc;border-radius:6px"><b>${stats.thisMonth}</b> due this month</div>
+      <div style="padding:10px;background:#e8f4f1;border-radius:6px"><b>${stats.later}</b> due later</div>
+      <div style="padding:10px;background:#f1f5fa;border-radius:6px"><b>${stats.noDue}</b> open, no due date</div>
+      <div style="padding:10px;background:#e7f4ee;border-radius:6px"><b>${stats.closed}</b> completed / closed</div>
     </div>
   `;
 }
