@@ -76,6 +76,21 @@ dialog::backdrop{background:#001a3a88}
 .head{position:sticky;top:0;background:#fff;padding:16px;border-bottom:1px solid #ddd;z-index:2;display:flex;justify-content:space-between;align-items:center}
 .body{padding:16px}
 .option{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eee}
+.stickyTop{position:sticky;top:0;z-index:3;background:#fff}
+.stickyTop .head{position:static}
+.pickBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #ddd}
+.pickBar input[type=search]{flex:1;min-width:200px;margin:0}
+.pickBar label{display:flex;gap:6px;align-items:center;white-space:nowrap;cursor:pointer}
+.pickBar label input{width:auto;margin:0}
+.pickRow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #d5dde7;border-radius:8px;margin:0 0 8px;cursor:pointer;background:#fff;font-weight:400}
+.pickRow:hover{border-color:var(--blue)}
+.pickRow[hidden]{display:none}
+.pickRow:has(.taskChk:checked){background:#eef5fc;border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
+.pickRow input.taskChk{width:18px;height:18px;margin:0;flex:none;accent-color:var(--blue);cursor:pointer}
+.pickMain{flex:1;min-width:0}
+.pickTitle{font-weight:700;word-break:break-word}
+.pickMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pickRow .btn{flex:none;padding:6px 14px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .full{grid-column:1/-1}
 label{font-weight:600}
@@ -177,7 +192,15 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
 </dialog>
 
 <dialog id="listDlg">
-  <div class="head"><b>Add an existing open task</b><button class="btn grey" onclick="listDlg.close()">Close</button></div>
+  <div class="stickyTop">
+    <div class="head"><b>Add existing open task(s)</b><button class="btn grey" onclick="listDlg.close()">Close</button></div>
+    <div class="pickBar">
+      <input type="search" id="availFilter" placeholder="Search by task, ID, status, priority..." oninput="filterAvail()">
+      <label><input type="checkbox" id="availAll" onchange="selectAllAvail(this.checked)">Select all</label>
+      <button class="btn grey" type="button" onclick="clearSelectedTasks()">Clear</button>
+      <button class="btn green" type="button" id="addSelBtn" onclick="addSelectedTasks()" disabled>Add selected (0)</button>
+    </div>
+  </div>
   <div class="body" id="available"></div>
 </dialog>
 
@@ -341,11 +364,14 @@ function render(){
         <button class="btn violet" title="Moves the task to the next working day" onclick="act(${q(t['Task ID'])},'tomorrow')">Spill to tomorrow</button>
         <button class="btn grey" onclick="act(${q(t['Task ID'])},'remove')">Remove</button>
       </div></section>`}).join(''):'<div class="card">No tasks selected for today.</div>';
-  $('available').innerHTML=`<div style="margin-bottom:10px"><button class="btn green" onclick="addSelectedTasks()">Add selected tasks</button> <button class="btn grey" onclick="clearSelectedTasks()">Clear selection</button></div>`+(data.available.length?data.available.map(t=>`<label style="display:flex;gap:10px;align-items:start;padding:10px;border:1px solid #d5dde7;border-radius:8px;margin:8px 0;cursor:pointer">
-    <input type="checkbox" class="taskChk" value="${esc(t['Task ID'])}" data-id="${esc(t['Task ID'])}">
-    <div style="flex:1"><b>${esc(t['Task / Outcome'])}</b>
-    <div class="small">${esc(t['Task ID'])} · Status: ${esc(t.Status||'')}${t.Priority?' · '+esc(t.Priority):''}</div></div>
-  </label>`).join(''):'<div class="option">No other open tasks.</div>');
+  $('available').innerHTML=data.available.length?data.available.map(t=>`<label class="pickRow">
+    <input type="checkbox" class="taskChk" value="${esc(t['Task ID'])}">
+    <div class="pickMain"><div class="pickTitle">${esc(t['Task / Outcome'])}</div>
+      <div class="pickMeta"><span class="pill">${esc(t['Task ID'])}</span><span class="pill">${esc(t.Status||'Not Started')}</span>
+        ${t.Priority?`<span class="pill">Priority: ${esc(t.Priority)}</span>`:''}${t['Due Date']?`<span class="pill">Due: ${esc(t['Due Date'])}</span>`:''}</div></div>
+    <button class="btn blue" type="button" title="Add only this task" onclick="act(${q(t['Task ID'])},'add')">Add</button>
+  </label>`).join(''):'<div class="small">No other open tasks.</div>';
+  $('availFilter').value='';$('availAll').checked=false;updateSelCount();
 }
 
 /* ---- workbook / worksheet / column selection ---- */
@@ -435,24 +461,38 @@ async function createTask(e){
 async function openList(){try{await load(false);listDlg.showModal()}catch(e){show(e.message)}}
 
 function getSelectedTasks(){
-  const checkboxes=document.querySelectorAll('.taskChk:checked');
-  return Array.from(checkboxes).map(cb=>cb.value);
+  return Array.from(document.querySelectorAll('.taskChk:checked')).map(cb=>cb.value);
 }
-
+function updateSelCount(){
+  const n=getSelectedTasks().length;
+  $('addSelBtn').textContent=`Add selected (${n})`;$('addSelBtn').disabled=!n;
+}
+function visibleAvailRows(){return Array.from(document.querySelectorAll('#available .pickRow')).filter(r=>!r.hidden)}
+function filterAvail(){
+  const f=$('availFilter').value.trim().toLowerCase();
+  document.querySelectorAll('#available .pickRow').forEach(r=>{r.hidden=!!f&&!r.textContent.toLowerCase().includes(f)});
+  $('availAll').checked=false;
+}
+function selectAllAvail(on){
+  visibleAvailRows().forEach(r=>{r.querySelector('.taskChk').checked=on});
+  updateSelCount();
+}
 function clearSelectedTasks(){
   document.querySelectorAll('.taskChk').forEach(cb=>cb.checked=false);
+  $('availAll').checked=false;updateSelCount();
 }
+$('available').addEventListener('change',e=>{if(e.target.classList.contains('taskChk'))updateSelCount()});
 
 async function addSelectedTasks(){
   const selected=getSelectedTasks();
-  if(!selected.length)return alert('Select at least one task');
-  busy('Adding tasks...');
+  if(!selected.length)return;
+  busy(`Adding ${selected.length} task(s)...`);
   try{
-    for(const tid of selected){
-      await act(tid,'add');
-    }
+    hideErr();
+    for(const taskId of selected)await post({taskId,action:'add'},90000);
     listDlg.close();
-  }catch(e){show(e.message)}
+    await load();
+  }catch(e){show(e.message);await load()}
   finally{busy('')}
 }
 
