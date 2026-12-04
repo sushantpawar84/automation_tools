@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Today Work Dashboard - creates app shortcuts on Linux and macOS.
+# Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
 #
 #   Linux : app-menu entry (~/.local/share/applications) + desktop icon.
 #           Pin to the dock/taskbar: open the app menu, right-click "Today Work Dashboard" -> "Add to Favorites"/"Pin".

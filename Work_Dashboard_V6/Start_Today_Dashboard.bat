@@ -1,5 +1,6 @@
 @echo off
 rem Today Work Dashboard launcher (Windows)
+rem Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
 cd /d "%~dp0"
 
 set "PY="

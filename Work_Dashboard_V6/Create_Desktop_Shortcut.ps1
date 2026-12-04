@@ -1,4 +1,5 @@
 # Today Work Dashboard - creates Windows shortcuts.
+# Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
 #   Desktop shortcut      : "Today Work Dashboard" on the desktop
 #   Start menu shortcut   : searchable from Start, and pinnable to the taskbar / Start
 #

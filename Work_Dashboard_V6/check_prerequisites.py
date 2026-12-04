@@ -1,3 +1,6 @@
+# Today Work Dashboard
+# Copyright 2026 Sushant Singh Pawar
+# Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
 """Check (and optionally install) everything Today Work Dashboard needs.
 
 Usage:

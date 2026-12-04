@@ -1,3 +1,7 @@
+# Today Work Dashboard
+# Copyright 2026 Sushant Singh Pawar
+# Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
+# Source: https://github.com/sushantpawar84/automation_tools
 import json, os, re, subprocess, sys, threading, time, webbrowser
 from copy import copy
 from datetime import datetime, date, timedelta, timezone
@@ -13,7 +17,7 @@ except ImportError:  # pywin32 missing: the app still works when the workbook is
 
 BASE=os.path.dirname(os.path.abspath(__file__))
 CONFIG=os.path.join(BASE,'dashboard_config.json'); STATE=os.path.join(BASE,'today_state.json'); PORT=8765
-DEFAULT_XLSX=os.path.join(BASE,'Sushant_Work_and_Talking_Points_Tracker_Ready.xlsx')
+DEFAULT_XLSX=os.path.join(BASE,'My_Task_Tracker_sample.xlsx')
 CLOSED={'closed','completed','cancelled'}; RANK={'urgent':5,'critical':4,'high':3,'medium':2,'low':1}
 LOCKED_MSG=('The workbook is locked by another program and the dashboard could not reach it through Excel. '
             'If it is open in Excel, make sure it is open in desktop Excel on this PC (not a browser), then retry; otherwise close it and retry.')
@@ -599,6 +603,44 @@ def update_task(task_id,status,comment=''):
     use_book(run,write=True)
     remember_columns(created)
 
+def edit_task(task_id, updates):
+    """Edit an existing task with given updates (dict of field: value)."""
+    created={}
+    def run(book):
+        created.clear()
+        sh=book.sheet(check_task_sheet(book)); hr,fields,headers=resolve_layout(sh.rows); r=find_row(sh.rows,hr,fields,task_id)
+        now=datetime.now().replace(microsecond=0)
+        
+        for field, value in updates.items():
+            if field not in fields and field not in MAPPABLE:continue
+            if field in fields:
+                if field in ('Start Date','Due Date') and value:
+                    sh.set(r,fields[field],dt(value) or value)
+                else:
+                    sh.set(r,fields[field],value)
+        
+        sh.set(r,ensure_column(sh,hr,fields,headers,'Last Updated','Last Updated',18,created),now)
+    use_book(run,write=True)
+    remember_columns(created)
+
+def get_completed_tasks():
+    """Retrieve all completed/closed/cancelled tasks."""
+    def run(book):
+        name=check_task_sheet(book); rows=book.rows(name); hr,fields,headers=resolve_layout(rows); out=[]
+        for r in range(hr+1,len(rows)+1):
+            mapped=set(fields.values())
+            x={h:cell(rows,r,c) for c,h in headers.items() if c not in mapped}
+            x.update({f:cell(rows,r,c) for f,c in fields.items()})
+            if blank(x.get('Task / Outcome')):continue
+            if str(x.get('Status') or '').lower() not in CLOSED:continue
+            x['Task ID']=f'ROW-{r}' if blank(x.get('Task ID')) else str(x['Task ID']).strip()
+            for k,v in list(x.items()):
+                if isinstance(v,(date,datetime)):x[k]=v.strftime('%Y-%m-%d')
+            x['Progress %']=task_progress(x.get('Progress %'))
+            out.append(x)
+        return out
+    return use_book(run)
+
 def new_id(rows,hr,col):
     """Next ID following the most common existing pattern, e.g. T-041 -> T-042, 17 -> 18."""
     groups={}
@@ -630,7 +672,12 @@ def add_task(d):
         values={'Task ID':tid,'Status':'Not Started','Progress %':0,'Last Updated':datetime.now().replace(microsecond=0)}
         for k,f,_ in FORM_FIELDS:
             v=d.get(k)
-            values[f]=dt(v) if k in ('startDate','dueDate') else (str(v).strip() or None if v is not None else None)
+            if k in ('startDate','dueDate'):
+                date_val=dt(v) if v else None
+                if date_val:values[f]=date_val
+            elif v:
+                values[f]=str(v).strip() or None
+        if 'Dependencies' in fields and d.get('dependencies'):values['Dependencies']=str(d.get('dependencies')).strip() or None
         values['Start Date']=values.get('Start Date') or current_day()  # a new task is placed on today's list
         values['Task / Outcome']=str(d['task']).strip()  # written last so a retried partial write reuses the same row
         for f,v in values.items():
@@ -646,7 +693,7 @@ NEW_COLUMNS=[  # (header written to Excel, canonical field, column width)
  ('Task Id','Task ID',10),('Task','Task / Outcome',45),('Category','Category',20),('Sub Category','Sub-Category',18),
  ('Owner','Owner',14),('Priority','Priority',11),('Source','Source',12),('Start Date','Start Date',13),('Due Date','Due Date',13),
  ('Status','Status',18),('Progress','Progress %',10),('Next Action','Next Action',35),('Waiting On/Dependency','Waiting On / Dependency',25),
- ('Last Update','Last Updated',17),('Comments/Notes','Closure Evidence / Notes',50)]
+ ('Dependencies','Dependencies',25),('Last Update','Last Updated',17),('Comments/Notes','Closure Evidence / Notes',50)]
 MASTER_VALUES=[  # Master Lists sheet columns: (header, values, task column that gets the dropdown)
  ('Category',['Administrative','Delivery','Follow-up','Hiring','Initiatives','Learning','Other','Production Support','Release Management','Security / Compliance','Team Management'],'Category'),
  ('Task Status',['Not Started','Ready','In Progress','Waiting','Blocked','Ready For Validation','Completed','Closed','Cancelled'],'Status'),
@@ -714,7 +761,10 @@ def config_info():
 class H(SimpleHTTPRequestHandler):
     def log_message(self,*a):pass
     def sendj(self,o,code=200):
-        b=json.dumps(o,default=str).encode(); self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+        try:
+            b=json.dumps(o,default=str).encode(); self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass  # Client disconnected, ignore
     def do_GET(self):
         path=urlparse(self.path).path
         if path=='/api/config':self.sendj(config_info()); return
@@ -730,7 +780,7 @@ class H(SimpleHTTPRequestHandler):
                 taken=set(s['today'])|planned_ids(s)
                 avail=sorted([t for t in byid.values() if t['Task ID'] not in taken],key=score,reverse=True)
                 self.sendj({'today':active,'available':avail,'plan':plan,'todayDate':current_day().isoformat(),'planDays':PLAN_DAYS,'warning':warning,
-                            'lists':lists,'info':info,'config':config_info(),'openCount':len(byid)})
+                            'lists':lists,'info':info,'config':config_info(),'openCount':len(byid),'allTasks':list(byid.values())})
             except WorkbookLocked as e:self.sendj({'error':str(e)},409)
             except PermissionError:self.sendj({'error':LOCKED_MSG},409)
             except Exception as e:self.sendj({'error':str(e)},500)
@@ -750,10 +800,15 @@ class H(SimpleHTTPRequestHandler):
                 if not d.get('path'):raise ValueError('Choose where to save the new workbook.')
                 create_workbook(os.path.abspath(d['path']),d.get('columns')); self.sendj({'ok':True}); return
             if action=='new':tid=add_task(d); self.sendj({'ok':True,'taskId':tid}); return
+            if action=='completedTasks':
+                completed=get_completed_tasks(); self.sendj({'tasks':completed,'count':len(completed)}); return
             if action=='planDay':plan_day(d.get('date'),d.get('taskIds') or []); self.sendj({'ok':True}); return
             if action=='reorder':
                 s=state(); ids=[x for x in (str(v) for v in d.get('taskIds') or []) if x in s['today']]
                 s['today']=list(dict.fromkeys(ids))+[x for x in s['today'] if x not in ids]; save_state(s); self.sendj({'ok':True}); return
+            if action=='editTask':
+                tid=str(d['taskId']); updates=d.get('updates',{})
+                edit_task(tid,updates); self.sendj({'ok':True}); return
             tid=str(d['taskId'])
             if action in ('complete','status','progress'):
                 status={'complete':'Completed','progress':'In Progress'}.get(action) or d.get('status')
@@ -782,7 +837,13 @@ def main():
     if running:
         # Already running (e.g. the shortcut was clicked twice): just bring up the dashboard.
         webbrowser.open(url); return
-    ThreadingHTTPServer.allow_reuse_address=False  # on Windows reuse would let a second copy share the port
+    ThreadingHTTPServer.allow_reuse_address=True  # Allow socket reuse to prevent TIME_WAIT errors when server restarts
     srv=ThreadingHTTPServer(('127.0.0.1',PORT),H)
-    threading.Timer(1,lambda:webbrowser.open(url)).start(); srv.serve_forever()
+    if sys.stdout:
+        print('Today Work Dashboard - (c) 2026 Sushant Singh Pawar - Licensed under Apache 2.0',flush=True)
+        print(f'Running at {url}  (press Ctrl+C to stop)',flush=True)
+    threading.Timer(1,lambda:webbrowser.open(url)).start()
+    try:srv.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:srv.server_close()
 if __name__=='__main__':main()

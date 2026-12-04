@@ -1,7 +1,14 @@
 <!doctype html>
+<!--
+  Today Work Dashboard
+  Copyright 2026 Sushant Singh Pawar
+  Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
+-->
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="author" content="Sushant Singh Pawar">
+<meta name="copyright" content="© 2026 Sushant Singh Pawar">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Today's Work</title>
 <style>
@@ -81,9 +88,19 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
 .statusList label{display:flex;gap:8px;align-items:center;border:1px solid #d5dde7;border-radius:8px;padding:9px;cursor:pointer;font-weight:600}
 .statusList input{width:auto;margin:0}
 .statusList label.current{border-color:var(--blue);background:#eef5fc}
+.dependencyWrapper{position:relative;margin-top:8px}
+.dependencyInput{width:100%;padding:9px;border:1px solid #b9c4d0;border-radius:7px;font:inherit}
+.dependencyPicker{border:1px solid #b9c4d0;border-radius:8px;max-height:300px;overflow-y:auto;position:absolute;background:#fff;z-index:100;min-width:300px;box-shadow:0 4px 12px #17365d22;top:100%;margin-top:4px}
+.dependencyItem{padding:10px;border-bottom:1px solid #eee;cursor:pointer;display:flex;justify-content:space-between;align-items:center;white-space:nowrap}
+.dependencyItem:hover{background:#f1f5fa}
+.dependencyItem.selected{background:#eef5fc;border-left:4px solid var(--blue);padding-left:6px}
+.selectedDeps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.depBadge{background:var(--blue);color:#fff;padding:5px 10px;border-radius:12px;font-size:12px;display:flex;align-items:center;gap:6px}
+.depBadge button{background:none;border:none;color:#fff;cursor:pointer;font-size:14px;padding:0;line-height:1}
 .loaderMask{display:none;position:fixed;inset:0;background:#0a234dcc;z-index:9999;align-items:center;justify-content:center;flex-direction:column;color:#fff;font-size:16px}
 .spinner{width:54px;height:54px;border:6px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
 @keyframes spin{to{transform:rotate(360deg)}}
+.credit{max-width:1440px;margin:0 auto 18px;padding:10px 18px;text-align:center;font-size:12px;color:#607089;border-top:1px solid #d5dde7}
 @media(max-width:860px){.layout{grid-template-columns:1fr}.side{position:static}.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -112,13 +129,15 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
     <button class="btn green" onclick="openCreateWb()">Create new Excel</button>
     <button class="btn outline" onclick="openSettings()">Column settings</button>
     <button class="btn outline" onclick="load(false)">Refresh from Excel</button>
+    <button class="btn outline" onclick="openCompletedTasks()">Completed tasks</button>
+    <button class="btn outline" onclick="openReports()">Reports</button>
   </aside>
 
   <main>
     <div id="err" class="error"></div>
     <div id="busy" class="toast"></div>
     <div class="bar">
-      <button class="btn blue" onclick="openList()">Add existing task</button>
+      <button class="btn blue" onclick="openList()">Add existing task(s)</button>
       <button class="btn green" onclick="openNew()">Create new task</button>
       <button class="btn violet" onclick="openPlanner()">Plan my week</button>
       <span class="small">Drag tasks to reorder by priority</span>
@@ -127,6 +146,7 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
     <div id="today"></div>
   </main>
 </div>
+<footer class="credit">© 2026 Sushant Singh Pawar · Today Work Dashboard · Licensed under Apache 2.0</footer>
 
 <dialog id="sheetDlg">
   <div class="head"><b>Select task worksheet and columns</b><button class="btn grey" onclick="sheetDlg.close()">Close</button></div>
@@ -171,7 +191,8 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
       <div class="bar" style="justify-content:space-between;margin-bottom:6px"><b id="planTitle"></b><span id="planState" class="small"></span></div>
       <div id="planList"></div>
       <div class="actions" style="margin-top:10px">
-        <button class="btn blue" type="button" onclick="togglePicker()" id="pickerBtn">Add task</button>
+        <button class="btn blue" type="button" onclick="togglePicker()" id="pickerBtn">Add existing task</button>
+        <button class="btn green" type="button" onclick="openPlannerNewTask()">Create new task</button>
         <button class="btn green" type="button" onclick="savePlan()" id="planSaveBtn">Save</button>
         <span id="planMsg" class="small"></span>
       </div>
@@ -200,8 +221,40 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
   <form class="body grid" id="newForm" onsubmit="createTask(event)"></form>
 </dialog>
 
+<dialog id="completedDlg">
+  <div class="head"><b>Completed / Closed / Cancelled Tasks</b><button class="btn grey" onclick="completedDlg.close()">Close</button></div>
+  <div class="body" id="completedList" style="max-height:60vh;overflow-y:auto"></div>
+</dialog>
+
+<dialog id="editDlg">
+  <div class="head"><b id="editTitle">Edit task</b><button class="btn grey" onclick="editDlg.close()">Close</button></div>
+  <form class="body grid" id="editForm" onsubmit="saveEdit(event)"></form>
+</dialog>
+
+<dialog id="reportsDlg">
+  <div class="head"><b>Reports & Analytics</b><button class="btn grey" onclick="reportsDlg.close()">Close</button></div>
+  <div class="body" id="reportsBody" style="max-height:70vh;overflow-y:auto">
+    <div style="margin-bottom:20px">
+      <h3>Task Status Distribution</h3>
+      <canvas id="statusChart" style="max-width:100%;max-height:300px"></canvas>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3>Priority Distribution</h3>
+      <canvas id="priorityChart" style="max-width:100%;max-height:300px"></canvas>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3>Owner Workload</h3>
+      <div id="ownerStats" style="margin-top:10px"></div>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3>Due Date Analysis</h3>
+      <div id="dueDateStats" style="margin-top:10px"></div>
+    </div>
+  </div>
+</dialog>
+
 <script>
-let data=null, cfg=null, statusTaskId='', pendingWorkbook='';
+let data=null, cfg=null, statusTaskId='', pendingWorkbook='', editingTaskId='';
 const done=['completed','closed','cancelled'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
@@ -269,12 +322,15 @@ function render(){
       <div class="actions">
         <button class="btn green" onclick="act(${q(t['Task ID'])},'complete')">Completed</button>
         <button class="btn orange" onclick="openStatus(${q(t['Task ID'])})">Change Status</button>
+        <button class="btn blue" onclick="openEditTask(${q(t['Task ID'])})">Edit</button>
         <button class="btn violet" title="Moves the task to the next working day" onclick="act(${q(t['Task ID'])},'tomorrow')">Spill to tomorrow</button>
         <button class="btn grey" onclick="act(${q(t['Task ID'])},'remove')">Remove</button>
       </div></section>`}).join(''):'<div class="card">No tasks selected for today.</div>';
-  $('available').innerHTML=data.available.map(t=>`<div class="option"><div><b>${esc(t['Task / Outcome'])}</b>
+  $('available').innerHTML=`<div style="margin-bottom:10px"><button class="btn green" onclick="addSelectedTasks()">Add selected tasks</button> <button class="btn grey" onclick="clearSelectedTasks()">Clear selection</button></div>`+(data.available.length?data.available.map(t=>`<label style="display:flex;gap:10px;align-items:start;padding:10px;border:1px solid #d5dde7;border-radius:8px;margin:8px 0;cursor:pointer">
+    <input type="checkbox" class="taskChk" value="${esc(t['Task ID'])}" data-id="${esc(t['Task ID'])}">
+    <div style="flex:1"><b>${esc(t['Task / Outcome'])}</b>
     <div class="small">${esc(t['Task ID'])} · Status: ${esc(t.Status||'')}${t.Priority?' · '+esc(t.Priority):''}</div></div>
-    <button class="btn blue" onclick="act(${q(t['Task ID'])},'add');listDlg.close()">Add</button></div>`).join('')||'No other open tasks.';
+  </label>`).join(''):'<div class="option">No other open tasks.</div>');
 }
 
 /* ---- workbook / worksheet / column selection ---- */
@@ -340,6 +396,7 @@ const FORM=[['category','Category','categories',1],['subcategory','Sub-Category'
 function openNew(){
   if(!data)return show('Load tasks from Excel first.');
   const f=data.info.fields;
+  selectedDependencies=[];
   $('newForm').innerHTML=`<label class="full required"><span>Task</span><input name="task" maxlength="500" required></label>`+
     FORM.filter(x=>f.includes(x[1])).map(([n,label,list,req])=>{
       const r=req?'required':'';
@@ -347,8 +404,13 @@ function openNew(){
       const vals=list?data.lists[list]:[];
       if(vals&&vals.length)return `<label class="${r}"><span>${label}</span><select name="${n}" ${r}><option value="">${req?'Select...':'Optional'}</option>${vals.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>`;
       return `<label class="${r}"><span>${label}</span><input name="${n}" maxlength="200" ${r}></label>`;
-    }).join('')+`<div class="full"><button class="btn green" type="submit">Create task and add to today</button></div>`;
+    }).join('')+makeDependencyPicker()
+    +`<div class="full"><button class="btn green" type="submit">Create task and add to today</button></div>`;
   newDlg.showModal();
+  setTimeout(()=>{
+    const depSearch=$('depSearch');
+    if(depSearch)depSearch.addEventListener('focus',()=>$('depPicker').style.display='block');
+  },100);
 }
 async function createTask(e){
   e.preventDefault();busy('Saving to Excel...');
@@ -356,6 +418,28 @@ async function createTask(e){
   catch(err){show(err.message)}finally{busy('')}
 }
 async function openList(){try{await load(false);listDlg.showModal()}catch(e){show(e.message)}}
+
+function getSelectedTasks(){
+  const checkboxes=document.querySelectorAll('.taskChk:checked');
+  return Array.from(checkboxes).map(cb=>cb.value);
+}
+
+function clearSelectedTasks(){
+  document.querySelectorAll('.taskChk').forEach(cb=>cb.checked=false);
+}
+
+async function addSelectedTasks(){
+  const selected=getSelectedTasks();
+  if(!selected.length)return alert('Select at least one task');
+  busy('Adding tasks...');
+  try{
+    for(const tid of selected){
+      await act(tid,'add');
+    }
+    listDlg.close();
+  }catch(e){show(e.message)}
+  finally{busy('')}
+}
 
 /* ---- drag to reorder today's tasks ---- */
 let dragId=null,dropAt=null;
@@ -405,7 +489,8 @@ function renderPlanner(){
   $('planState').innerHTML=planDirty?'<span class="unsaved">Unsaved changes</span>':`${planDraft.length} task(s)`;
   $('planList').innerHTML=planDraft.length?planDraft.map((t,i)=>`<div class="planItem"><div><b>${i+1}. ${esc(t['Task / Outcome'])}</b>
       <div class="small">${esc(t['Task ID'])} · Status: ${esc(t.Status||'')}${t.Priority?' · '+esc(t.Priority):''}${t['Due Date']?' · Due '+esc(t['Due Date']):''}</div></div>
-      <button class="btn grey" type="button" title="Remove from this day" onclick="planRemove(${i})">✕</button></div>`).join('')
+      <div class="bar"><button class="btn grey" type="button" title="Edit this task" onclick="openEditTask('${esc(t['Task ID'])}')">✎</button>
+      <button class="btn grey" type="button" title="Remove from this day" onclick="planRemove(${i})">✕</button></div></div>`).join('')
     :'<div class="small">No tasks planned for this day yet. Use Add task.</div>';
   if($('picker').style.display!=='none')renderPicker();
 }
@@ -424,6 +509,30 @@ function renderPicker(){
 }
 function planAdd(id){const t=pickerPool().find(x=>String(x['Task ID'])===id);if(!t)return;planDraft.push(t);planDirty=true;renderPlanner()}
 function planRemove(i){planDraft.splice(i,1);planDirty=true;renderPlanner()}
+
+function openPlannerNewTask(){
+  if(!data)return show('Load tasks first');
+  const f=data.info.fields;
+  $('newForm').innerHTML=`<label class="full required"><span>Task</span><input name="task" maxlength="500" required></label>`+
+    FORM.filter(x=>f.includes(x[1])).map(([n,label,list,req])=>{
+      const r=req?'required':'';
+      if(list==='date')return `<label>${label}<input type="date" name="${n}"></label>`;
+      const vals=list?data.lists[list]:[];
+      if(vals&&vals.length)return `<label class="${r}"><span>${label}</span><select name="${n}" ${r}><option value="">${req?'Select...':'Optional'}</option>${vals.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>`;
+      return `<label class="${r}"><span>${label}</span><input name="${n}" maxlength="200" ${r}></label>`;
+    }).join('')+`<div class="full"><button class="btn green" type="submit">Create and add to this day</button></div>`;
+  
+  document.getElementById('newForm').onsubmit=async function(e){
+    e.preventDefault();busy('Saving to Excel...');
+    try{hideErr();const o=Object.fromEntries(new FormData(e.target));o.action='new';const tid=await post(o,90000);await load();
+      const allTasks=[...data.today,...data.available,...Object.values(data.plan).flat()];
+      const t=allTasks.find(x=>String(x['Task ID'])===tid.taskId);
+      if(t){planDraft.push(t);planDirty=true;renderPlanner();}
+      newDlg.close();
+    }catch(err){show(err.message)}finally{busy('')}
+  };
+  newDlg.showModal();
+}
 async function savePlan(){
   $('planSaveBtn').disabled=true;$('planMsg').textContent='Saving to Excel...';
   try{
@@ -483,6 +592,206 @@ function remind(){
   }
 }
 setInterval(remind,30000);
+
+/* ---- completed tasks view ---- */
+async function openCompletedTasks(){
+  try{
+    hideErr();
+    const x=await post({action:'completedTasks'},90000);
+    $('completedList').innerHTML=x.tasks&&x.tasks.length?x.tasks.map(t=>`<div class="card" style="border-left-color:var(--green)">
+      <div class="title">${esc(t['Task / Outcome'])}</div>
+      <div class="meta">
+        <span class="status">${esc(t.Status||'Completed')}</span>
+        <span class="pill">${esc(t['Task ID'])}</span>
+        ${t.Priority?`<span class="pill">Priority: ${esc(t.Priority)}</span>`:''}
+        ${t['Due Date']?`<span class="pill">Due: ${esc(t['Due Date'])}</span>`:''}
+      </div>
+      ${t['Closure Evidence / Notes']?`<div class="next"><b>Notes:</b> ${esc(t['Closure Evidence / Notes']).substring(0,200)}</div>`:''}
+    </div>`).join(''):
+    '<div class="card">No completed tasks yet.</div>';
+    completedDlg.showModal();
+  }catch(e){show(e.message)}
+}
+
+/* ---- edit task ---- */
+function openEditTask(taskId){
+  if(!data)return show('Load tasks first');
+  const allTasks=[...data.today,...data.available,...Object.values(data.plan).flat()];
+  const t=allTasks.find(x=>String(x['Task ID'])===String(taskId));
+  if(!t)return show('Task not found');
+  editingTaskId=taskId;
+  $('editTitle').textContent='Edit task: '+esc(t['Task / Outcome']);
+  const f=data.info.fields;
+  selectedDependencies=(t.Dependencies||'').split(',').map(x=>x.trim()).filter(x=>x);
+  $('editForm').innerHTML=`<label class="full"><span>Task name</span><input name="task" value="${esc(t['Task / Outcome']||'')}" maxlength="500" required></label>`+
+    FORM.filter(x=>f.includes(x[1])).map(([n,label,list,req])=>{
+      const val=t[label]||'';
+      if(list==='date')return `<label>${label}<input type="date" name="${n}" value="${val}"></label>`;
+      const vals=list?data.lists[list]:[];
+      if(vals&&vals.length)return `<label><span>${label}</span><select name="${n}"><option value="">${req?'Select...':'Optional'}</option>${vals.map(v=>`<option ${esc(v)===esc(val)?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+      return `<label><span>${label}</span><input name="${n}" value="${esc(val||'')}" maxlength="200"></label>`;
+    }).join('')+makeDependencyPicker(t.Dependencies||'')
+    +`<div class="full"><button class="btn green" type="submit">Save changes</button></div>`;
+  editDlg.showModal();
+  setTimeout(()=>{
+    const depSearch=$('depSearch');
+    if(depSearch)depSearch.addEventListener('focus',()=>$('depPicker').style.display='block');
+  },100);
+}
+async function saveEdit(e){
+  e.preventDefault();
+  busy('Saving to Excel...');
+  try{
+    hideErr();
+    const o=Object.fromEntries(new FormData(e.target));
+    const updates={'Task / Outcome':o.task};
+    for(const [n,label,list] of FORM){
+      if(o[n])updates[label]=o[n];
+    }
+    if(o.dependencies)updates['Dependencies']=o.dependencies;
+    await post({action:'editTask',taskId:editingTaskId,updates},90000);
+    editDlg.close();
+    await load();
+  }catch(err){show(err.message)}finally{busy('')}
+}
+
+/* ---- reports ---- */
+async function openReports(){
+  if(!data||!data.today)return show('Load tasks first');
+  reportsDlg.showModal();
+  setTimeout(renderReports, 100);
+}
+function renderReports(){
+  const allTasks=[...data.today,...data.available,...Object.values(data.plan).flat()];
+  const statuses={};
+  const priorities={};
+  const owners={};
+  const dueStats={overdue:0,thisWeek:0,thisMonth:0,later:0};
+  const now=new Date(data.todayDate);
+  
+  allTasks.forEach(t=>{
+    const st=String(t.Status||'Not Started').toLowerCase();
+    statuses[st]=(statuses[st]||0)+1;
+    const pr=String(t.Priority||'Medium');
+    priorities[pr]=(priorities[pr]||0)+1;
+    const own=String(t.Owner||'Unassigned');
+    owners[own]=(owners[own]||0)+1;
+    if(t['Due Date']){
+      const due=new Date(t['Due Date']+'T00:00:00');
+      if(due<now)dueStats.overdue++;
+      else if(due<=new Date(now.getTime()+7*24*60*60*1000))dueStats.thisWeek++;
+      else if(due<=new Date(now.getTime()+30*24*60*60*1000))dueStats.thisMonth++;
+      else dueStats.later++;
+    }
+  });
+  
+  renderStatusChart(statuses);
+  renderPriorityChart(priorities);
+  renderOwnerStats(owners);
+  renderDueDateStats(dueStats);
+}
+function renderStatusChart(statuses){
+  const ctx=$('statusChart').getContext('2d');
+  const labels=Object.keys(statuses);
+  const data=Object.values(statuses);
+  const colors=['#16835b','#e88b19','#2f75b5','#c0392b','#17365d'];
+  if(ctx.canvas.chart)ctx.canvas.chart.destroy();
+  ctx.canvas.chart=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false}});
+}
+function renderPriorityChart(priorities){
+  const ctx=$('priorityChart').getContext('2d');
+  const labels=Object.keys(priorities);
+  const data=Object.values(priorities);
+  const priorityColors={'Urgent':'#c0392b','Critical':'#e88b19','High':'#f39c12','Medium':'#2f75b5','Low':'#95a5a6'};
+  const colors=labels.map(l=>priorityColors[l]||'#2f75b5');
+  if(ctx.canvas.chart)ctx.canvas.chart.destroy();
+  ctx.canvas.chart=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Tasks',data,backgroundColor:colors}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y'}});
+}
+function renderOwnerStats(owners){
+  $('ownerStats').innerHTML=Object.entries(owners).map(([owner,count])=>
+    `<div style="padding:8px;background:#f1f5fa;margin:4px 0;border-radius:6px"><b>${esc(owner)}</b>: ${count} task(s)</div>`
+  ).join('');
+}
+function renderDueDateStats(stats){
+  $('dueDateStats').innerHTML=`
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+      <div style="padding:10px;background:#fde8e7;border-radius:6px"><b>${stats.overdue}</b> overdue</div>
+      <div style="padding:10px;background:#fff0d7;border-radius:6px"><b>${stats.thisWeek}</b> this week</div>
+      <div style="padding:10px;background:#eef5fc;border-radius:6px"><b>${stats.thisMonth}</b> this month</div>
+      <div style="padding:10px;background:#e8f4f1;border-radius:6px"><b>${stats.later}</b> later</div>
+    </div>
+  `;
+}
+
+/* ---- dependency picker ---- */
+let selectedDependencies=[];
+function makeDependencyPicker(currentDeps=''){
+  selectedDependencies=currentDeps?currentDeps.split(',').map(x=>x.trim()).filter(x=>x):[];
+  const allTasks=data.allTasks||[];
+  const depList=allTasks.filter(t=>!selectedDependencies.includes(t['Task ID']));
+  
+  return `<label class="full"><span>Dependencies</span><div class="dependencyWrapper">
+    <input type="text" class="dependencyInput" id="depSearch" placeholder="Search tasks by name or ID..." oninput="filterDependencies()">
+    <div class="dependencyPicker" id="depPicker" style="display:none">
+      ${depList.map(t=>`<div class="dependencyItem" data-id="${esc(t['Task ID'])}" onclick="toggleDependency('${esc(t['Task ID'])}','${esc(t['Task / Outcome'])}')">
+        <span>${esc(t['Task ID'])} - ${esc(t['Task / Outcome'].substring(0,40))}</span>
+        <input type="checkbox" ${selectedDependencies.includes(t['Task ID'])?'checked':''}>
+      </div>`).join('')}
+    </div>
+  </div>
+  <div class="selectedDeps" id="selectedList">${selectedDependencies.map(id=>{
+    const t=allTasks.find(x=>x['Task ID']===id);
+    return t?`<div class="depBadge">${esc(id)}<button type="button" onclick="removeDependency('${esc(id)}')">×</button></div>`:'';
+  }).join('')}</div>
+  <input type="hidden" name="dependencies" id="depField" value="${esc(selectedDependencies.join(','))}">
+  </label>`;
+}
+
+function filterDependencies(){
+  const search=$('depSearch').value.toLowerCase();
+  const items=document.querySelectorAll('.dependencyItem');
+  items.forEach(item=>{
+    const txt=item.textContent.toLowerCase();
+    item.style.display=txt.includes(search)?'flex':'none';
+  });
+}
+
+function toggleDependency(id,name){
+  const idx=selectedDependencies.indexOf(id);
+  if(idx<0){
+    selectedDependencies.push(id);
+  }else{
+    selectedDependencies.splice(idx,1);
+  }
+  updateDependencyDisplay();
+}
+
+function removeDependency(id){
+  const idx=selectedDependencies.indexOf(id);
+  if(idx>=0)selectedDependencies.splice(idx,1);
+  updateDependencyDisplay();
+}
+
+function updateDependencyDisplay(){
+  const allTasks=data.allTasks||[];
+  $('selectedList').innerHTML=selectedDependencies.map(id=>{
+    const t=allTasks.find(x=>x['Task ID']===id);
+    return t?`<div class="depBadge">${esc(id)}<button type="button" onclick="removeDependency('${esc(id)}')">×</button></div>`:'';
+  }).join('');
+  $('depField').value=selectedDependencies.join(',');
+  
+  const depList=allTasks.filter(t=>!selectedDependencies.includes(t['Task ID']));
+  $('depPicker').innerHTML=depList.map(t=>`<div class="dependencyItem" data-id="${esc(t['Task ID'])}" onclick="toggleDependency('${esc(t['Task ID'])}','${esc(t['Task / Outcome'])}')">
+    <span>${esc(t['Task ID'])} - ${esc(t['Task / Outcome'].substring(0,40))}</span>
+    <input type="checkbox" ${selectedDependencies.includes(t['Task ID'])?'checked':''}>
+  </div>`).join('');
+}
+
+/* Load Chart.js for reports */
+const script=document.createElement('script');
+script.src='https://cdn.jsdelivr.net/npm/chart.js';
+document.head.appendChild(script);
+
 loading(false);loadConfig();load(false);
 </script>
 </body>

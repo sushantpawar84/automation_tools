@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Today Work Dashboard launcher (Linux / macOS)
+# Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
 cd "$(dirname "$0")" || exit 1
 # Apps started from the Dock / app menu get a minimal PATH; add the usual Python install locations.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:$HOME/.local/bin:$PATH"
