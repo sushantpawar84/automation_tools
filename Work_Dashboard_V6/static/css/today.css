@@ -1,0 +1,18 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Today's task cards */
+.card{background:#fff;margin:0 0 12px;padding:17px;border-radius:12px;box-shadow:0 3px 14px #17365d14;border-left:6px solid var(--blue)}
+.card[draggable=true]{cursor:grab}
+.card.dragging{opacity:.45}
+.card.dropBefore{box-shadow:0 -4px 0 var(--blue),0 3px 14px #17365d14}
+.card.dropAfter{box-shadow:0 4px 0 var(--blue),0 3px 14px #17365d14}
+.grip{color:#9aa8b8;margin-right:8px;letter-spacing:-2px;user-select:none}
+.critical{border-left-color:var(--red)}
+.title{font-size:16px;font-weight:700}
+.status{font-size:13px;font-weight:800;padding:5px 10px;border-radius:16px;background:#e8eef6;color:var(--navy)}
+.status.inprogress{background:#fff0d7;color:#9b5800}.status.waiting{background:#fbe6e4;color:#8e251c}
+.meta{margin:9px 0}
+.next{padding:9px;background:#f7f9fc;border-radius:7px;margin:8px 0}
+.statusList{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:10px 0 14px}
+.statusList label{display:flex;gap:8px;align-items:center;border:1px solid #d5dde7;border-radius:8px;padding:9px;cursor:pointer;font-weight:600}
+.statusList input{width:auto;margin:0}
+.statusList label.current{border-color:var(--blue);background:#eef5fc}

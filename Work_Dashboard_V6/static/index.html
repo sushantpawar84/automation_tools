@@ -1,0 +1,240 @@
+<!doctype html>
+<!--
+  Today Work Dashboard
+  Copyright 2026 Sushant Singh Pawar
+  Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="Sushant Singh Pawar">
+<meta name="copyright" content="© 2026 Sushant Singh Pawar">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Today's Work</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/today.css">
+<link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/add-existing.css">
+<link rel="stylesheet" href="css/planner.css">
+<link rel="stylesheet" href="css/dependencies.css">
+<link rel="stylesheet" href="css/reports.css">
+<link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+<div id="loader" class="loaderMask"><div class="spinner"></div><div id="loaderText" data-i18n="loader.loading">Loading tasks from Excel...</div></div>
+<header>
+  <div><h1 data-i18n="header.title">Today's Focus</h1><div data-i18n="header.subtitle">Recommended work from your Excel task tracker</div></div>
+  <div class="headerTools">
+    <label class="langPick"><span data-i18n="header.language">Language</span><select id="langSelect" onchange="setLanguage(this.value)"></select></label>
+    <button class="btn white" id="btnReminders" onclick="openReminders()">Enable reminders</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <h3 data-i18n="side.excelSource">Excel source</h3>
+    <div class="kv"><span class="k" data-i18n="side.workbook">Workbook</span><span class="v" id="wbName" data-i18n="side.notSelected">Not selected</span></div>
+    <div class="kv"><span class="k" data-i18n="side.location">Location</span><span class="path" id="wbFolder">-</span></div>
+    <div class="kv"><span class="k" data-i18n="side.taskSheet">Task worksheet</span><span class="v" id="wbSheet">-</span></div>
+    <div class="kv"><span class="k" data-i18n="side.statusColumn">Status column</span><span class="v" id="wbStatus">-</span></div>
+    <div class="kv"><span class="k" data-i18n="side.headerRow">Header row</span><span class="v" id="wbHeader">-</span></div>
+    <div class="kv"><span class="k" data-i18n="side.access">Access</span><span id="wbMode" class="badge file">-</span></div>
+    <div class="kv"><span class="k" data-i18n="side.lastSynced">Last synced</span><span class="v" id="stamp">-</span></div>
+    <div class="counts">
+      <div class="count"><b id="cntToday">0</b><span class="small" data-i18n="side.today">Today</span></div>
+      <div class="count"><b id="cntOpen">0</b><span class="small" data-i18n="side.openTasks">Open tasks</span></div>
+    </div>
+    <button class="btn blue" id="btnSelectFile" onclick="selectWorkbook()" data-i18n="side.selectFile">Select Excel file</button>
+    <button class="btn green" id="btnCreateExcel" onclick="openCreateWb()" data-i18n="side.createExcel">Create new Excel</button>
+    <button class="btn outline" id="btnColumnSettings" onclick="openSettings()" data-i18n="side.columnSettings">Column settings</button>
+    <button class="btn outline" id="btnRefresh" onclick="load(false)" data-i18n="side.refresh">Refresh from Excel</button>
+    <button class="btn outline" id="btnCompleted" onclick="openCompletedTasks()" data-i18n="side.completed">Completed tasks</button>
+    <button class="btn outline" id="btnReports" onclick="openReports()" data-i18n="side.reports">Reports</button>
+  </aside>
+
+  <main>
+    <div id="err" class="error" role="alert"></div>
+    <div id="busy" class="toast"></div>
+    <div class="bar">
+      <button class="btn blue" id="btnAddExisting" onclick="openList()" data-i18n="main.addExisting">Add existing task(s)</button>
+      <button class="btn green" id="btnCreateTask" onclick="openNew()" data-i18n="main.createTask">Create new task</button>
+      <button class="btn violet" id="btnPlanWeek" onclick="openPlanner()" data-i18n="main.planWeek">Plan my week</button>
+      <span class="small" data-i18n="main.dragHint">Drag tasks to reorder by priority</span>
+    </div>
+    <div id="warn" class="toast"></div>
+    <div id="today"></div>
+  </main>
+</div>
+<footer class="credit">© 2026 Sushant Singh Pawar · Today Work Dashboard · Licensed under Apache 2.0</footer>
+
+<dialog id="sheetDlg">
+  <div class="head"><b data-i18n="sheet.title">Select task worksheet and columns</b><button class="btn grey" onclick="sheetDlg.close()" data-i18n="common.close">Close</button></div>
+  <div class="body grid">
+    <div class="full error dlgErr" role="alert"></div>
+    <div class="full small" id="selectedFile"></div>
+    <label class="required"><span data-i18n="sheet.worksheet">Worksheet containing tasks</span><select id="taskSheetSelect" onchange="inspect(this.value,0)"></select></label>
+    <label class="required"><span data-i18n="sheet.headerRow">Header row</span><input id="headerRowInput" type="number" min="1" max="200" onchange="inspect($('taskSheetSelect').value,+this.value)"></label>
+    <label class="required"><span data-i18n="sheet.taskColumn">Task column</span><select id="col_task"></select></label>
+    <label class="required"><span data-i18n="sheet.statusColumn">Status column</span><select id="col_status"></select></label>
+    <label><span data-i18n="sheet.idColumn">Task ID column</span><select id="col_id"></select></label>
+    <label><span data-i18n="sheet.startColumn">Start Date column</span><select id="col_start"></select></label>
+    <label><span data-i18n="sheet.updatedColumn">Last Updated column</span><select id="col_updated"></select></label>
+    <label><span data-i18n="sheet.notesColumn">Notes / Comments column</span><select id="col_notes"></select></label>
+    <div class="full small" data-i18n="sheet.help">Columns are detected automatically from the header row.</div>
+    <div class="full small" id="inspectMsg"></div>
+    <div class="full"><button class="btn green" id="useSheetBtn" onclick="confirmWorkbook()" data-i18n="sheet.use">Use this worksheet</button></div>
+  </div>
+</dialog>
+
+<dialog id="listDlg">
+  <div class="stickyTop">
+    <div class="head"><b data-i18n="list.title">Add existing open task(s)</b><button class="btn grey" onclick="listDlg.close()" data-i18n="common.close">Close</button></div>
+    <div class="pickBar">
+      <input type="search" id="availFilter" data-i18n-placeholder="list.search" oninput="filterAvail()">
+      <label><input type="checkbox" id="availAll" onchange="selectAllAvail(this.checked)"><span data-i18n="list.selectAll">Select all</span></label>
+      <button class="btn grey" type="button" id="availClear" onclick="clearSelectedTasks()" data-i18n="list.clear">Clear</button>
+      <button class="btn green" type="button" id="addSelBtn" onclick="addSelectedTasks()" disabled>Add selected (0)</button>
+    </div>
+  </div>
+  <div class="body">
+    <div class="error dlgErr" role="alert"></div>
+    <div id="available"></div>
+  </div>
+</dialog>
+
+<dialog id="statusDlg">
+  <div class="head"><b data-i18n="status.title">Change status</b><button class="btn grey" onclick="statusDlg.close()" data-i18n="common.close">Close</button></div>
+  <form class="body" id="statusForm" onsubmit="saveStatus(event)" novalidate>
+    <div class="error dlgErr" role="alert"></div>
+    <div class="title" id="statusTask"></div>
+    <div class="small" id="statusCurrent"></div>
+    <div class="statusList" id="statusList"></div>
+    <label><span data-i18n="status.comment">Comment (optional, added to the notes column)</span><textarea id="statusComment" rows="3" maxlength="500"></textarea></label>
+    <div style="margin-top:12px"><button class="btn green" type="submit" data-i18n="status.update">Update status in Excel</button></div>
+  </form>
+</dialog>
+
+<dialog id="planDlg">
+  <div class="head"><b data-i18n="planner.title">Plan my week</b><button class="btn grey" onclick="closePlanner()" data-i18n="common.close">Close</button></div>
+  <div class="body">
+    <div class="small" style="margin-bottom:10px" data-i18n="planner.help">Pick a day, add the tasks you will do that day and save.</div>
+    <div class="days" id="planDays"></div>
+    <div class="dayPanel">
+      <div class="bar" style="justify-content:space-between;margin-bottom:6px"><b id="planTitle"></b><span id="planState" class="small"></span></div>
+      <div id="planList"></div>
+      <div class="actions" style="margin-top:10px">
+        <button class="btn blue" type="button" onclick="togglePicker()" id="pickerBtn" data-i18n="planner.addExisting">Add existing task</button>
+        <button class="btn green" type="button" id="planNewTaskBtn" onclick="openPlannerNewTask()" data-i18n="planner.createTask">Create new task</button>
+        <button class="btn green" type="button" onclick="savePlan()" id="planSaveBtn" data-i18n="common.save">Save</button>
+        <span id="planMsg" class="small"></span>
+      </div>
+      <div class="error dlgErr" role="alert" style="margin-top:10px"></div>
+      <div class="picker" id="picker" style="display:none">
+        <input id="pickerFilter" data-i18n-placeholder="planner.filter" oninput="renderPicker()">
+        <div id="pickerList"></div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="createWbDlg">
+  <div class="head"><b data-i18n="wb.title">Create new Excel task tracker</b><button class="btn grey" onclick="createWbDlg.close()" data-i18n="common.close">Close</button></div>
+  <div class="body">
+    <div class="error dlgErr" role="alert"></div>
+    <div class="small" style="margin-bottom:10px" data-i18n="wb.help">Arrange the columns in the order you want them in the worksheet.</div>
+    <ol id="colOrder" class="colOrder"></ol>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn grey" type="button" id="resetColsBtn" onclick="resetColOrder()" data-i18n="wb.reset">Reset order</button>
+      <button class="btn green" type="button" id="createWbBtn" onclick="createWorkbook()" data-i18n="wb.create">Choose location and create</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="newDlg">
+  <div class="head"><b data-i18n="task.newTitle">Create a new task</b><button class="btn grey" onclick="newDlg.close()" data-i18n="common.close">Close</button></div>
+  <form class="body grid" id="newForm" onsubmit="createTask(event)" novalidate></form>
+</dialog>
+
+<dialog id="completedDlg">
+  <div class="stickyTop">
+    <div class="head"><b data-i18n="completed.title">Completed / Closed / Cancelled Tasks</b><button class="btn grey" onclick="completedDlg.close()" data-i18n="common.close">Close</button></div>
+    <div class="pickBar">
+      <input type="search" id="completedFilter" data-i18n-placeholder="completed.search" oninput="filterCompleted()">
+      <span class="small" id="completedCount"></span>
+    </div>
+  </div>
+  <div class="body" id="completedList" style="max-height:60vh;overflow-y:auto"></div>
+</dialog>
+
+<dialog id="editDlg">
+  <div class="head"><b id="editTitle" data-i18n="task.editTitleShort">Edit task</b><button class="btn grey" onclick="editDlg.close()" data-i18n="common.close">Close</button></div>
+  <form class="body grid" id="editForm" onsubmit="saveEdit(event)" novalidate></form>
+</dialog>
+
+<dialog id="reportsDlg">
+  <div class="head"><b data-i18n="reports.title">Reports &amp; Analytics</b><button class="btn grey" onclick="reportsDlg.close()" data-i18n="common.close">Close</button></div>
+  <div class="body" id="reportsBody" style="max-height:70vh;overflow-y:auto">
+    <div style="margin-bottom:20px">
+      <h3 data-i18n="reports.statusChart">Task Status Distribution</h3>
+      <canvas id="statusChart" style="max-width:100%;max-height:300px"></canvas>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3 data-i18n="reports.priorityChart">Priority Distribution</h3>
+      <canvas id="priorityChart" style="max-width:100%;max-height:300px"></canvas>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3><span data-i18n="reports.owner">Owner Workload</span> <span class="small" data-i18n="reports.ownerHint">(click an owner to see their tasks)</span></h3>
+      <div id="ownerStats" style="margin-top:10px"></div>
+    </div>
+    <div style="margin-bottom:20px">
+      <h3 data-i18n="reports.due">Due Date Analysis</h3>
+      <div id="dueDateStats" style="margin-top:10px"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="remDlg" style="width:min(560px,94vw)">
+  <div class="head"><b data-i18n="remcfg.title">Reminder settings</b><button class="btn grey" onclick="remDlg.close()" data-i18n="common.close">Close</button></div>
+  <form class="body remForm" id="remForm" onsubmit="saveReminders(event)" novalidate>
+    <div class="error dlgErr" role="alert"></div>
+    <div class="remNote" data-i18n="remcfg.note">Reminders are shown only on the selected days.</div>
+    <label><span data-i18n="remcfg.repeat">Repeat reminder</span><select id="remInterval"></select>
+      <span class="small" data-i18n="remcfg.repeatHelp">Counted from the time you save the reminder.</span></label>
+    <div class="remSection">
+      <span class="remLabel" data-i18n="remcfg.alwaysAt">Always remind at</span>
+      <div id="remTimes"></div>
+      <button type="button" class="btn grey" id="remAddTime" onclick="addReminderTime('')" data-i18n="remcfg.addTime">+ Add another time</button>
+    </div>
+    <div class="remSection">
+      <span class="remLabel" data-i18n="remcfg.days">Remind on these days</span>
+      <div class="remDays" id="remDays"></div>
+    </div>
+    <div class="actions">
+      <button class="btn green" type="submit" id="remSave">Enable reminders</button>
+      <button class="btn grey" type="button" id="remDisable" onclick="disableReminders()" data-i18n="remcfg.disable">Disable reminders</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ownerDlg" style="width:min(980px,96vw)">
+  <div class="head"><b id="ownerTitle" data-i18n="reports.ownerTasks">Owner tasks</b><button class="btn grey" onclick="ownerDlg.close()" data-i18n="common.close">Close</button></div>
+  <div class="body" id="ownerList" style="max-height:70vh;overflow:auto"></div>
+</dialog>
+
+<script src="js/core.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/forms.js"></script>
+<script src="js/dependencies.js"></script>
+<script src="js/data.js"></script>
+<script src="js/today.js"></script>
+<script src="js/workbook.js"></script>
+<script src="js/task-form.js"></script>
+<script src="js/add-existing.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/completed.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/reminders.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

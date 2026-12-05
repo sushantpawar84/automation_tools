@@ -1,0 +1,332 @@
+# Service Test Studio – Setup Guide
+
+Step-by-step instructions for setting up Service Test Studio (STS) on a new machine. You can install the studio
+in any folder, either next to your service code or somewhere else. STS is a multi-user application: one person
+installs and runs the server, everyone else signs in from a browser.
+
+> New to the studio? Watch the tutorial video or go through the training deck in [`docs/training`](docs/training).
+
+**Steps at a glance**
+
+1. [Check the prerequisites](#step-1--check-the-prerequisites)
+2. [Get the studio files](#step-2--get-the-studio-files)
+3. [Install the dependencies](#step-3--install-the-dependencies)
+4. [Configure (optional)](#step-4--configure-optional)
+5. [Build and start](#step-5--build-and-start)
+6. [First sign-in and user setup](#step-6--first-sign-in-and-user-setup)
+7. [Link your code (every user)](#step-7--link-your-code-every-user)
+8. [Verify the installation](#step-8--verify-the-installation)
+9. [Run the automated tests (optional)](#step-9--run-the-automated-tests-optional)
+
+Also see: [Moving your data](#moving-your-data) · [Updating](#updating) · [Troubleshooting](#troubleshooting)
+
+---
+
+## Step 1 – Check the prerequisites
+
+Open a **PowerShell** terminal and check each item:
+
+| Requirement | Version / notes | Check with |
+|---|---|---|
+| Windows 10/11 + PowerShell | Windows PowerShell 5.1 or PowerShell 7 | `$PSVersionTable.PSVersion` |
+| Node.js | **22.18 or later** (24 LTS recommended). Node must run `.ts` files directly, so older versions will not work. | `node -v` |
+| npm | Installed with Node.js | `npm -v` |
+| Network access to an npm registry | The public registry `https://registry.npmjs.org/`, **or** a Nexus/private registry as a fallback (see step 3) | `npm ping` |
+| Google Chrome | Only needed for the automated UI tests (`npm run test:e2e`) | – |
+| Java source code (optional) | A local checkout of the service code, needed only for *Generate from code* | – |
+
+If Node.js is missing or too old, install the LTS version from <https://nodejs.org/> (or with
+`winget install OpenJS.NodeJS.LTS`), then **open a new terminal** and check `node -v` again.
+
+> You do not need Java, Maven, SoapUI or a database server. STS reads the Java sources and the SoapUI project XML
+> files directly, and stores its data in a single SQLite database file that Node.js handles itself.
+
+---
+
+## Step 2 – Get the studio files
+
+1. Copy or clone the `ServiceTestStudio` folder to the new machine, e.g. `C:\tools\ServiceTestStudio`.
+2. **Do not copy** these generated folders: `node_modules`, `dist`, `test-results`, `playwright-report`, `.e2e-data`.
+3. Copy `data\` only if you want to bring the users and all their projects, test cases, environments, workflows and
+   run history along (see [Moving your data](#moving-your-data)). Without it, the studio starts with only the default administrator.
+4. Open a terminal in the folder:
+
+   ```powershell
+   cd C:\tools\ServiceTestStudio
+   ```
+
+Example layouts (both work):
+
+```text
+Layout A – next to the code                   Layout B – separate folder
+C:\repos\my-product\                          C:\tools\ServiceTestStudio\      ← the studio
+ ├─ my-service\src\...                         C:\repos\my-product\             ← the code
+ ├─ soapui-projects\*.xml                       ├─ my-service\src\...
+ └─ ServiceTestStudio\   ← the studio           └─ soapui-projects\*.xml
+```
+
+In both layouts each user links the code from the browser after signing in (step 7).
+
+---
+
+## Step 3 – Install the dependencies
+
+### 3a. Public npm registry (default)
+
+`.npmrc` points to the public registry, so a normal install is enough:
+
+```powershell
+npm install
+```
+
+If this succeeds, go to [step 4](#step-4--configure-optional).
+
+### 3b. Fallback: Nexus registry (when the public registry cannot be reached)
+
+Use this if `npm install` fails with network, proxy, `ETIMEDOUT`, `ECONNREFUSED`, `403` or certificate errors.
+
+1. Set your Nexus credentials once as **User** environment variables. Skip this if they already exist
+   (`[Environment]::GetEnvironmentVariable('NEXUS_USERNAME','User')`):
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable('NEXUS_USERNAME', '<your user>', 'User')
+   [Environment]::SetEnvironmentVariable('NEXUS_PASSWORD', '<your password or token>', 'User')
+   ```
+
+2. Optional: if your Nexus npm repository has a different URL from the default in `scripts\npm-nexus.ps1`, set it:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable('NEXUS_NPM_REGISTRY', 'https://<your-nexus>/repository/<npm-repo>/', 'User')
+   ```
+
+3. **Open a new terminal** in the studio folder and install through the script:
+
+   ```powershell
+   .\scripts\npm-nexus.ps1 install
+   ```
+
+   If PowerShell blocks the script, run
+   `powershell -ExecutionPolicy Bypass -File .\scripts\npm-nexus.ps1 install` instead.
+
+The script:
+
+* reads the credentials from the Process, User or Machine environment;
+* passes the Nexus URL to npm for that one command (`.npmrc` is not changed);
+* writes the credentials to a temporary npm config, which it deletes when npm exits;
+* sets `NODE_USE_SYSTEM_CA=1`, so a corporate root certificate in the Windows certificate store is trusted.
+
+Never put credentials in `.npmrc` or in any project file. `.npmrc` sets `replace-registry-host=always`, so the
+download URLs in `package-lock.json` follow whichever registry you use.
+
+> You do **not** need `npx playwright install`. The UI tests use the installed Google Chrome.
+
+---
+
+## Step 4 – Configure (optional)
+
+The defaults work for most setups. All settings are environment variables. Set them in the terminal before
+`npm start`, or put them in a start script (see [step 5](#step-5--build-and-start)).
+
+| Variable | Default | When to change it |
+|---|---|---|
+| `STS_PORT` / `STS_HOST` | `4173` / `127.0.0.1` | Change the port if 4173 is taken. The default host only accepts connections from this machine; set `STS_HOST=0.0.0.0` so other users can open the studio from their own machines (`http://<server-name>:4173`), and allow the port in the Windows firewall. |
+| `STS_DATA_DIR` | `./data` | Folder of the database file `sts.db` that holds users, sessions and all users' data. |
+| `STS_SESSION_HOURS` | `12` | Users are signed out after this many hours without activity. |
+| `STS_SECURE_COOKIES` | `false` | Set to `true` when users reach the studio over HTTPS (e.g. behind a TLS reverse proxy). |
+| `STS_ALLOWED_HOSTS` | `*` (all hosts and IP addresses) | Set only to restrict the hosts the studio may call for WSDLs and test runs. Use comma-separated `host`, `host:port` or `*.domain` entries, e.g. `*.example.com,10.1.2.3:8443`. |
+| `STS_SOURCE_ROOTS` | *(empty)* | Optional. Pre-links Java source folders (`;`-separated) for every user who has not linked their own codebase directory, so they can skip that step. A directory a user links takes precedence for that user. |
+| `STS_WORKSPACE_ROOT` | `..` (the folder that contains the studio) | Base for relative paths while no codebase directory is linked, and the limit for `STS_RESTRICT_FOLDERS`. Once a directory is linked, relative folders typed in *Find the class* are resolved against it. |
+| `STS_RESTRICT_FOLDERS` | `false` | Set to `true` to reject full paths outside `STS_WORKSPACE_ROOT` in *Find the class* and as the codebase directory. |
+| `STS_REQUEST_TIMEOUT_MS` | `30000` | Per-request timeout for test runs. |
+| `STS_MAX_RESPONSE_BYTES` / `STS_MAX_IMPORT_BYTES` | 5 MB / 15 MB | Size limits for responses and imported files. |
+| `NODE_USE_SYSTEM_CA` | *(unset)* | Set to `1` if the services you test use certificates from a corporate CA in the Windows certificate store. |
+
+Secrets used by tests (passwords, tokens) belong in environment variables as well. Reference them in an
+environment as `env:NAME` (see [Moving your data](#moving-your-data)). These variables are read on the server, so all
+users of one server share them.
+
+---
+
+## Step 5 – Build and start
+
+```powershell
+npm run build          # type-checks and builds the UI into dist\
+npm start              # → http://127.0.0.1:4173
+```
+
+On the very first start the console shows:
+
+```text
+Created the default administrator "admin" with the one-time password "admin". Sign in and change it.
+```
+
+Leave the terminal open while the studio is in use. Stop it with **Ctrl+C**.
+
+### Optional: start script
+
+To start the studio with your settings in one command, save this as `start-sts.ps1` in the studio folder. Adjust the
+paths, then run `.\start-sts.ps1`:
+
+```powershell
+Set-Location $PSScriptRoot
+$env:STS_WORKSPACE_ROOT = 'C:\repos\my-product'     # optional: base for relative source paths
+# $env:STS_HOST          = '0.0.0.0'                 # optional: let other machines sign in
+# $env:STS_ALLOWED_HOSTS = '*.example.com'           # optional: restrict outbound hosts (default: all)
+# $env:STS_DATA_DIR      = 'C:\tools\sts-data'       # optional: keep the database outside the install folder
+# $env:NODE_USE_SYSTEM_CA = '1'                      # optional: trust the Windows certificate store
+if (-not (Test-Path .\dist\index.html)) { npm run build }
+npm start
+```
+
+---
+
+## Step 6 – First sign-in and user setup
+
+1. Open <http://127.0.0.1:4173> (or `http://<server-name>:4173` from another machine when `STS_HOST=0.0.0.0`).
+2. Sign in with user name **`admin`** and the one-time password **`admin`**.
+3. You are asked to **choose a new password** (at least 8 characters). The default password stops working after this.
+4. Open **Administration** and add the people who will use the studio:
+   * enter a **user name**, an optional **display name**, the **role** and a **temporary password**, then click *Add user*;
+   * **User**: works only on their own code settings, environments, projects, test cases, workflows and reports;
+   * **Administrator**: additionally manages users and roles, manages every user's projects, and can *Act as* any user.
+5. Give each user their user name and temporary password. At their first sign-in they must choose their own password.
+
+What administrators can do later on the **Administration** page:
+
+| Task | How |
+|---|---|
+| Change a user's name, display name or role | *Edit* in the user list → *Save user* |
+| Reset a forgotten password | *Edit* → enter a new temporary password → *Save user* (the user is signed out and must change it at the next sign-in) |
+| Delete a user | *Delete* (removes the user **and all their data**) |
+| Rename or delete any user's project | *All projects* → *Rename* / *Delete* |
+| Work on behalf of a user | *Act as* (users list) or *Open* (projects list). A banner shows whose data you are working on; click *Back to my data* to return. |
+
+The last administrator cannot be demoted or deleted, and administrators cannot delete their own account.
+
+---
+
+## Step 7 – Link your code (every user)
+
+Each user does this once after signing in. The settings are personal: other users link their own code.
+
+1. The Home page asks for the **codebase directory**, the folder on the **server machine** that contains your services'
+   Java source, e.g. `C:\repos\my-product`.
+   * Pick a folder that covers **every** source folder your services call into (helpers, DAOs, beans). This gives
+     the best *Generate from code* results.
+2. Under **Service class naming**, enter how your service entry classes are named:
+
+   | Field | Default | Meaning |
+   |---|---|---|
+   | SOAP class prefix / suffix | *(none)* / `Processor` | A SOAP operation `GetBalance` is implemented by `<prefix>GetBalance<suffix>`, e.g. `GetBalanceProcessor`. |
+   | REST class prefix / suffix | *(none)* / `Controller` | REST handler methods are searched in classes named `<prefix>…<suffix>`, e.g. `AccountController`. |
+
+   The form shows an example of the resulting class names as you type. A REST prefix or suffix is required.
+3. Click *Link codebase directory*. The studio checks the folder in the background (with a progress bar), then enables
+   the other tabs. The naming is saved at the same time and used everywhere in the studio.
+4. To change the naming later, edit it on the **Environments** page and click *Save class naming*. To use a different
+   folder, click *Delink codebase directory* there and link the new one.
+5. On the **Environments** page, add an environment (e.g. `QA`) with each service's endpoint URL and any
+   variables. Use `env:NAME` for secrets, so the value is read from the server's environment variable `NAME` and never shown.
+
+---
+
+## Step 8 – Verify the installation
+
+1. Sign in as a normal user and check that only *Administration* is missing from the menu.
+2. **Projects → Import** a SoapUI project (`*.xml`), or add a service from a **WSDL URL** or **REST URL**. Check the preview, then import it.
+3. **Services** should list the imported operations.
+4. **Test cases → Generate from code**: pick operations and click *Analyse code and suggest tests*. Use
+   **■ Stop generating** to cancel; finished operations are kept. The first analysis indexes all Java files
+   (this starts in the background when you sign in), which can take up to about a minute for a large code base. Later runs are fast.
+   If an operation shows *No …java was found*, check the class naming (step 7).
+5. Optional: in *Find the class*, enter a folder and part of a class name. Matches should be listed.
+6. **Run tests** for a few cases against your environment, then open **Reports**.
+7. Sign in as a second user (e.g. in a private browser window) and check that the first user's projects are not visible.
+
+### Folders in *Generate from code → Find the class*
+
+The **Folder** field accepts:
+
+* a **full path** to any folder on the machine, e.g. `C:\repos\my-product\my-service\src\main\java`
+  (quotes from Explorer's *Copy as path* are removed automatically);
+* a **relative path**, resolved against the codebase directory, e.g. `my-service/src`. Relative paths cannot leave that folder.
+
+If the chosen class is outside the codebase directory, STS works out its source root from the `package` line. It
+indexes that root too, so calls into helper, DAO and bean classes next to the class are still followed.
+
+---
+
+## Step 9 – Run the automated tests (optional)
+
+```powershell
+npm test               # type-check + build + unit tests + Playwright UI regression (Chrome)
+npm run test:unit      # unit tests only
+npm run test:e2e       # UI regression only
+```
+
+The UI tests start their own studio on port 4174 and a mock service on port 4010. They use their own database in
+`.e2e-data` and fixture sources in `tests\fixtures\src`, and do not touch your `data\` folder.
+Set `PW_CHANNEL=chromium` to use a Playwright-installed Chromium instead of Chrome.
+
+---
+
+## Moving your data
+
+Everything is stored in one SQLite database under `STS_DATA_DIR` (default `data\`):
+
+```text
+data\sts.db       users, sessions, each user's code settings, projects, test-case files,
+                  environments (secrets are only referenced as env:NAME), workflows and run results
+data\sts.db-wal   recent changes not yet merged into sts.db (present while the studio runs)
+data\sts.db-shm   shared-memory index for sts.db-wal
+```
+
+To back up or migrate:
+
+1. **Stop the studio** (Ctrl+C) so all changes are written into `sts.db`.
+2. Copy the `data\` folder (all `sts.db*` files) to the new machine.
+3. On the new machine, set the same `env:NAME` environment variables that environments reference.
+4. If the code is in a different location, each user delinks their codebase directory and links the new path (step 7).
+
+> Versions before 0.2.0 stored data as JSON files (`data\projects\`, `data\testcases\`, …). These are not imported;
+> the files are left untouched.
+
+---
+
+## Updating
+
+```powershell
+# 1. stop the studio (Ctrl+C)
+# 2. replace the files, but keep data\
+npm install                       # or: .\scripts\npm-nexus.ps1 install
+npm run build
+npm start
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `npm install` fails with `ETIMEDOUT`, `ECONNREFUSED`, `ENOTFOUND` or `403` | The public registry is blocked from this network. Use the Nexus fallback ([step 3b](#3b-fallback-nexus-registry-when-the-public-registry-cannot-be-reached)). |
+| `NEXUS_USERNAME and NEXUS_PASSWORD must be set.` | Set the variables (step 3b), then open a new terminal. |
+| `401` / `E401` from npm via Nexus | Wrong or expired Nexus credentials. Update the variables. |
+| `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` / `SELF_SIGNED_CERT_IN_CHAIN` | A proxy uses a corporate certificate. Use `scripts\npm-nexus.ps1`, which sets `NODE_USE_SYSTEM_CA=1`, or set `$env:NODE_USE_SYSTEM_CA='1'` before `npm install` / `npm start`. |
+| `ERR_UNKNOWN_FILE_EXTENSION ".ts"` or a syntax error on start | Node is older than 22.18. Upgrade Node and open a new terminal. |
+| `EADDRINUSE :4173` | Another process uses the port. Stop it, or set `STS_PORT` to another port. |
+| `Cannot GET /` or a blank page | The UI is not built. Run `npm run build`, then restart. |
+| "Host … is not in the allowed host list" when importing a WSDL or running tests | `STS_ALLOWED_HOSTS` restricts hosts. Add the host (or `*.domain`), or remove the variable to allow all hosts, then restart. |
+| *Generate from code* finds no class | Check the codebase directory on the *Environments* page (also shown on the Generate page), or use *Find the class* with a full folder path. |
+| *No XyzProcessor.java was found* (or a controller mapping is not found) | The class naming does not match your code. Fix the SOAP/REST class prefix and suffix on the *Environments* page and click *Save class naming*. |
+| Every administrator forgot their password | Run `npm run admin:reset` in the studio folder (the studio may keep running). It restores user `admin` with the one-time password `admin` and the administrator role. |
+| "The user name or password is incorrect" | Check the spelling (user names are not case-sensitive, passwords are). An administrator can reset the password on the *Administration* page. |
+| "Too many failed sign-in attempts" | Wait one minute, then try again. |
+| You are sent back to *Sign in* | The session expired (`STS_SESSION_HOURS`), an administrator reset your password, or your account was deleted. Sign in again. |
+| Other machines cannot open the studio | Set `STS_HOST=0.0.0.0`, restart, and allow port 4173 (or `STS_PORT`) in the Windows firewall. |
+| `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite` | Node is too old. Install Node 22.18 or later (24 LTS recommended). |
+| `database is locked` | Another program (e.g. a backup tool or a second studio) has `sts.db` open. Stop it, or give each studio its own `STS_DATA_DIR`. |
+| `… is outside the workspace folder` in *Find the class* | The relative path climbs out of `STS_WORKSPACE_ROOT`. Enter a full path instead. If full paths are rejected too, `STS_RESTRICT_FOLDERS=true` is set. |
+| The first generation is slow | Normal. The Java index is built once per start and begins warming at startup. |
+| UI tests fail to launch the browser | Install Google Chrome, or set `PW_CHANNEL=chromium` and run `npx playwright install chromium`. |
+| The studio stopped working after the folder was moved | Run `npm install` and `npm run build` again in the new location. Users whose code moved as well relink their codebase directory. |

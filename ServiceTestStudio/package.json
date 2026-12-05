@@ -1,0 +1,41 @@
+{
+  "name": "service-test-studio",
+  "private": true,
+  "version": "0.2.0",
+  "description": "UI for importing, authoring, executing and reporting SOAP and REST service tests.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev:client": "vite",
+    "dev:server": "node --watch server/index.ts",
+    "typecheck:client": "tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom,dom.iterable --module esnext --moduleResolution bundler --jsx react-jsx --allowImportingTsExtensions --verbatimModuleSyntax --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters --types vite/client client/main.tsx",
+    "typecheck:server": "tsc --noEmit --strict --skipLibCheck --target es2023 --lib es2023,dom --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --verbatimModuleSyntax --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters --types node server/index.ts server/reset-admin.ts tutorial/record.ts tests/mock-server.ts tests/unit/core.test.ts tests/unit/deep.test.ts tests/unit/users.test.ts tests/e2e/regression.spec.ts tests/e2e/global-setup.ts playwright.config.ts",
+    "typecheck": "npm run typecheck:client && npm run typecheck:server",
+    "build": "npm run typecheck && vite build",
+    "start": "node server/index.ts",
+    "admin:reset": "node server/reset-admin.ts",
+    "test:unit": "node --test tests/unit/core.test.ts tests/unit/deep.test.ts tests/unit/users.test.ts",
+    "test:e2e": "playwright test",
+    "test": "npm run build && npm run test:unit && npm run test:e2e"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "fast-xml-parser": "^5.12.1",
+    "helmet": "^8.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

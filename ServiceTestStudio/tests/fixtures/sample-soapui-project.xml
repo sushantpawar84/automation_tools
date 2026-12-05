@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<con:soapui-project id="fixture-1" name="Sample Bank" soapui-version="5.7.2" xmlns:con="http://eviware.com/soapui/config">
+  <con:settings/>
+  <con:interface xsi:type="con:WsdlInterface" name="AccountBinding" type="wsdl" soapVersion="1_1" definition="http://127.0.0.1:4010/wsdl/account.wsdl" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <con:settings/>
+    <con:endpoints><con:endpoint>http://127.0.0.1:4010/soap/account</con:endpoint></con:endpoints>
+    <con:operation name="GetBalance" action="urn:GetBalance" type="Request-Response">
+      <con:call name="Known account">
+        <con:endpoint>http://127.0.0.1:4010/soap/account</con:endpoint>
+        <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <acc:GetBalance>
+         <acc:AccountId>1001</acc:AccountId>
+         <acc:Currency>USD</acc:Currency>
+      </acc:GetBalance>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request>
+      </con:call>
+      <con:call name="Unknown account">
+        <con:endpoint>http://127.0.0.1:4010/soap/account</con:endpoint>
+        <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:GetBalance><acc:AccountId>9999</acc:AccountId></acc:GetBalance></soapenv:Body></soapenv:Envelope>]]></con:request>
+      </con:call>
+    </con:operation>
+    <con:operation name="Login" action="urn:Login" type="Request-Response">
+      <con:call name="Request 1">
+        <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:Login><acc:UserId>user1</acc:UserId><acc:Password>${#Project#password}</acc:Password></acc:Login></soapenv:Body></soapenv:Envelope>]]></con:request>
+      </con:call>
+    </con:operation>
+    <con:operation name="CloseAccount" action="urn:CloseAccount" type="Request-Response">
+      <con:call name="Request 1">
+        <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:CloseAccount><acc:AccountId>1001</acc:AccountId></acc:CloseAccount></soapenv:Body></soapenv:Envelope>]]></con:request>
+      </con:call>
+    </con:operation>
+    <con:operation name="Slow" action="urn:Slow" type="Request-Response">
+      <con:call name="Request 1">
+        <con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:Slow/></soapenv:Body></soapenv:Envelope>]]></con:request>
+      </con:call>
+    </con:operation>
+  </con:interface>
+  <con:interface xsi:type="con:RestService" name="Accounts REST" type="rest" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <con:settings/>
+    <con:endpoints><con:endpoint>http://127.0.0.1:4010</con:endpoint></con:endpoints>
+    <con:resource name="account" path="/api/accounts/{accountId}">
+      <con:method name="getAccount" method="GET">
+        <con:request name="ok" mediaType="application/json"><con:endpoint>http://127.0.0.1:4010</con:endpoint><con:request/></con:request>
+      </con:method>
+      <con:method name="deleteAccount" method="DELETE">
+        <con:request name="delete" mediaType="application/json"><con:request/></con:request>
+      </con:method>
+    </con:resource>
+    <con:resource name="transfer" path="/api/transfers">
+      <con:method name="createTransfer" method="POST">
+        <con:request name="basic" mediaType="application/json"><con:request>{"from":"1001","to":"2002","amount":10}</con:request></con:request>
+      </con:method>
+    </con:resource>
+  </con:interface>
+  <con:testSuite name="Smoke">
+    <con:testCase name="Balance flow">
+      <con:testStep type="request" name="Get balance">
+        <con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:interface>AccountBinding</con:interface>
+          <con:operation>GetBalance</con:operation>
+          <con:request name="Get balance"><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:GetBalance><acc:AccountId>1001</acc:AccountId></acc:GetBalance></soapenv:Body></soapenv:Envelope>]]></con:request></con:request>
+        </con:config>
+      </con:testStep>
+      <con:testStep type="groovy" name="Log script">
+        <con:config><script>log.info 'should never run'</script></con:config>
+      </con:testStep>
+      <con:testStep type="restrequest" name="Get account">
+        <con:config service="Accounts REST" resourcePath="/api/accounts/{accountId}" methodName="getAccount" xsi:type="con:RestRequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <con:restRequest name="Get account" mediaType="application/json"><con:request/></con:restRequest>
+        </con:config>
+      </con:testStep>
+    </con:testCase>
+  </con:testSuite>
+</con:soapui-project>

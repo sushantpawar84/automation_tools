@@ -1,0 +1,77 @@
+// Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0
+// Today's list: rendering, task actions (status, spill, remove) and drag-to-reorder
+function render(){
+  $('cntToday').textContent=data.today.length;$('cntOpen').textContent=data.openCount;
+  $('today').innerHTML=data.today.length?data.today.map((t0,i)=>{
+    const id=esc(t0['Task ID']);
+    return `<section class="card ${['urgent','critical'].includes(String(t0.Priority).toLowerCase())?'critical':''}" draggable="true" data-id="${id}">
+      <div class="title"><span class="grip" title="${esc(t('card.dragTitle'))}">⋮⋮</span>${i+1}. ${esc(t0['Task / Outcome'])}</div>
+      <div class="meta">
+        <span class="status ${cls(t0.Status)}">${esc(t('card.currentStatus',{status:t0.Status||t('common.notSet')}))}</span>
+        <span class="pill">${id}</span>
+        ${t0.Priority?`<span class="pill">${esc(t('card.priority',{priority:t0.Priority}))}</span>`:''}
+        <span class="pill">${esc(t('card.due',{date:t0['Due Date']||t('common.notSet')}))}</span>
+        ${t0['Progress %']!=null&&t0['Progress %']!==''?`<span class="pill">${esc(t('card.progress',{n:t0['Progress %']}))}</span>`:''}
+      </div>
+      ${t0['Next Action']?`<div class="next"><b>${esc(t('card.next'))}</b> ${esc(t0['Next Action'])}</div>`:''}
+      <div class="actions">
+        <button class="btn green" data-act="complete" onclick="act(${q(t0['Task ID'])},'complete')">${esc(t('card.complete'))}</button>
+        <button class="btn orange" data-act="status" onclick="openStatus(${q(t0['Task ID'])})">${esc(t('card.changeStatus'))}</button>
+        <button class="btn blue" data-act="edit" onclick="openEditTask(${q(t0['Task ID'])})">${esc(t('card.edit'))}</button>
+        <button class="btn violet" data-act="tomorrow" title="${esc(t('card.spillTitle'))}" onclick="act(${q(t0['Task ID'])},'tomorrow')">${esc(t('card.spill'))}</button>
+        <button class="btn grey" data-act="remove" onclick="act(${q(t0['Task ID'])},'remove')">${esc(t('card.remove'))}</button>
+      </div></section>`}).join(''):`<div class="card">${esc(t('card.noneToday'))}</div>`;
+  $('available').innerHTML=data.available.length?data.available.map(x=>`<label class="pickRow" data-id="${esc(x['Task ID'])}">
+    <input type="checkbox" class="taskChk" value="${esc(x['Task ID'])}">
+    <div class="pickMain"><div class="pickTitle">${esc(x['Task / Outcome'])}</div>
+      <div class="pickMeta"><span class="pill">${esc(x['Task ID'])}</span><span class="pill">${esc(x.Status||t('common.notStarted'))}</span>
+        ${x.Priority?`<span class="pill">${esc(t('card.priority',{priority:x.Priority}))}</span>`:''}${x['Due Date']?`<span class="pill">${esc(t('card.due',{date:x['Due Date']}))}</span>`:''}</div></div>
+    <button class="btn blue" type="button" title="${esc(t('list.addOnlyThis'))}" onclick="act(${q(x['Task ID'])},'add')">${esc(t('common.add'))}</button>
+  </label>`).join(''):`<div class="small">${esc(t('list.none'))}</div>`;
+  $('availFilter').value='';$('availAll').checked=false;updateSelCount();
+}
+
+/* ---- task actions ---- */
+async function act(taskId,action,extra={}){
+  busy(t('common.savingExcel'));
+  try{hideErr();await post({taskId,action,...extra},90000);await load()}catch(e){show(e.message)}finally{busy('')}
+}
+function openStatus(taskId){
+  const x=data.today.find(y=>String(y['Task ID'])===taskId);if(!x)return;
+  statusTaskId=taskId;$('statusTask').textContent=x['Task / Outcome'];
+  $('statusCurrent').textContent=t('card.currentStatus',{status:x.Status||t('common.notSet')});$('statusComment').value='';
+  const cur=String(x.Status||'').toLowerCase();
+  $('statusList').innerHTML=data.lists.statuses.map(s=>`<label class="${String(s).toLowerCase()===cur?'current':''}">
+    <input type="radio" name="newStatus" value="${esc(s)}" ${String(s).toLowerCase()===cur?'checked':''}>${esc(s)}</label>`).join('');
+  hideErr();statusDlg.showModal();
+}
+async function saveStatus(e){
+  e.preventDefault();const sel=document.querySelector('input[name=newStatus]:checked');
+  if(!sel)return show(t('status.selectOne'));
+  statusDlg.close();await act(statusTaskId,'status',{status:sel.value,comment:$('statusComment').value});
+}
+
+/* ---- drag to reorder today's tasks ---- */
+let dragId=null,dropAt=null;
+function clearDropMarks(){document.querySelectorAll('.dropBefore,.dropAfter').forEach(c=>c.classList.remove('dropBefore','dropAfter'))}
+$('today').addEventListener('dragstart',e=>{
+  const c=e.target.closest&&e.target.closest('.card[data-id]');if(!c)return;
+  dragId=c.dataset.id;c.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId);
+});
+$('today').addEventListener('dragover',e=>{
+  if(!dragId)return;e.preventDefault();clearDropMarks();dropAt=null;
+  const c=e.target.closest('.card[data-id]');if(!c||c.dataset.id===dragId)return;
+  const r=c.getBoundingClientRect(),after=e.clientY>r.top+r.height/2;
+  c.classList.add(after?'dropAfter':'dropBefore');dropAt={id:c.dataset.id,after};
+});
+$('today').addEventListener('dragend',()=>{document.querySelectorAll('.dragging').forEach(c=>c.classList.remove('dragging'));clearDropMarks();dragId=null});
+$('today').addEventListener('drop',async e=>{
+  e.preventDefault();clearDropMarks();
+  const moving=dragId,target=dropAt;dragId=null;dropAt=null;
+  if(!moving||!target)return;
+  const list=data.today.slice(),from=list.findIndex(x=>String(x['Task ID'])===moving);if(from<0)return;
+  const [item]=list.splice(from,1);
+  let to=list.findIndex(x=>String(x['Task ID'])===target.id)+(target.after?1:0);
+  list.splice(to,0,item);data.today=list;render();
+  try{await post({action:'reorder',taskIds:list.map(x=>String(x['Task ID']))})}catch(err){show(err.message);load()}
+});

@@ -1,0 +1,14 @@
+import { config } from './config.ts';
+import { createApp } from './app.ts';
+import { DEFAULT_ADMIN, ensureDefaultAdmin } from './lib/auth.ts';
+import { database, dbFile } from './lib/db.ts';
+
+database();
+const created = await ensureDefaultAdmin();
+const app = createApp();
+app.listen(config.port, config.host, () => {
+  console.log(`Service Test Studio running at http://${config.host}:${config.port}`);
+  console.log(`Database: ${dbFile()}`);
+  console.log(`Allowed outbound hosts: ${config.allowedHosts.includes('*') ? 'all hosts and IP addresses' : config.allowedHosts.length ? config.allowedHosts.join(', ') : '(none)'}`);
+  if (created) console.log(`Created the default administrator "${DEFAULT_ADMIN.username}" with the one-time password "${DEFAULT_ADMIN.password}". Sign in and change it.`);
+});

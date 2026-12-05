@@ -1,0 +1,4 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Small-screen adjustments (loaded last so they override the rules above) */
+@media(max-width:650px){.days{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:860px){.layout{grid-template-columns:1fr}.side{position:static}.grid{grid-template-columns:1fr}}

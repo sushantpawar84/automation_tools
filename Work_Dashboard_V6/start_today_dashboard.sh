@@ -9,7 +9,7 @@ PY=""
 for c in python3 python; do
   if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3,8))' 2>/dev/null; then PY="$c"; break; fi
 done
-# Prefer the app's own virtual environment when it exists (see SETUP_README.txt, Linux notes).
+# Prefer the app's own virtual environment when it exists (see docs/user-guide/SETUP_README.txt, Linux notes).
 [ -x ".venv/bin/python" ] && PY=".venv/bin/python"
 
 notify() {  # show the message in a window when started from an icon, otherwise in the terminal
@@ -20,13 +20,13 @@ notify() {  # show the message in a window when started from an icon, otherwise 
 }
 
 if [ -z "$PY" ]; then
-  notify "Python 3.8 or newer is required but was not found. See SETUP_README.txt (step 1) for install instructions."
+  notify "Python 3.8 or newer is required but was not found. See docs/user-guide/SETUP_README.txt (step 1) for install instructions."
   exit 1
 fi
 
-if ! "$PY" check_prerequisites.py --install > /tmp/today_dashboard_check.log 2>&1; then
+if ! "$PY" scripts/check_prerequisites.py --install > /tmp/today_dashboard_check.log 2>&1; then
   cat /tmp/today_dashboard_check.log
-  notify "Some prerequisites are missing. Run:  $PY check_prerequisites.py  in $(pwd) for details."
+  notify "Some prerequisites are missing. Run:  $PY scripts/check_prerequisites.py  in $(pwd) for details."
   exit 1
 fi
 

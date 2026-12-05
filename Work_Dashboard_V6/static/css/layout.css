@@ -1,0 +1,21 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Page header, two-column layout, Excel-source sidebar and footer */
+header{background:linear-gradient(120deg,var(--navy),var(--blue));color:#fff;padding:18px 28px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:24px}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:22px;max-width:1440px;margin:22px auto;padding:0 18px;align-items:start}
+.side{background:#fff;border-radius:12px;box-shadow:0 3px 14px #17365d14;padding:18px;position:sticky;top:16px}
+.side h3{margin:0 0 12px;color:var(--navy);font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+.kv{margin-bottom:12px}
+.kv .k{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#607089;margin-bottom:2px}
+.kv .v{font-weight:600;word-break:break-word}
+.kv .path{font-weight:400;font-size:12px;color:#33445c;word-break:break-all}
+.side .btn{width:100%;margin-top:8px}
+.counts{display:flex;gap:8px;margin:14px 0 4px}
+.count{flex:1;background:#f1f5fa;border-radius:8px;padding:8px;text-align:center}
+.count b{display:block;font-size:20px;color:var(--navy)}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:#e7f4ee;color:var(--green)}
+.badge.file{background:#e8eef6;color:var(--navy)}
+.credit{max-width:1440px;margin:0 auto 18px;padding:10px 18px;text-align:center;font-size:12px;color:#607089;border-top:1px solid #d5dde7}
+.headerTools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.langPick{display:flex;gap:6px;align-items:center;font-weight:600;font-size:13px}
+.langPick select{width:auto;margin:0;padding:6px 8px;border-radius:8px;border:0;color:var(--navy)}

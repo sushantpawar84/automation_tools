@@ -1,0 +1,22 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Dependency picker */
+.depField{display:flex;flex-direction:column;gap:6px}
+.depLabel{font-weight:600}
+.dependencyInput{margin:0}
+.dependencyPicker{border:1px solid #b9c4d0;border-radius:8px;background:#fff;box-shadow:0 4px 12px #17365d22}
+.dependencyPicker[hidden]{display:none}
+.depPickHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #e3e9f0;background:#f7f9fc;border-radius:8px 8px 0 0}
+.depPickHead .btn{padding:5px 14px}
+.depItems{max-height:240px;overflow-y:auto}
+.dependencyItem{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #eee;cursor:pointer}
+.dependencyItem:last-child{border-bottom:0}
+.dependencyItem:hover{background:#f1f5fa}
+.dependencyItem.selected{background:#eef5fc;box-shadow:inset 3px 0 0 var(--blue)}
+.dependencyItem input{width:16px;height:16px;margin:0;flex:none;pointer-events:none;accent-color:var(--blue)}
+.depText{flex:1;min-width:0;display:flex;flex-direction:column}
+.depText b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selectedDeps{display:flex;flex-wrap:wrap;gap:6px}
+.selectedDeps:empty{display:none}
+.depBadge{background:var(--blue);color:#fff;padding:4px 6px 4px 10px;border-radius:12px;font-size:12px;display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.depBadge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+.depBadge button{background:#ffffff33;border:0;color:#fff;cursor:pointer;font-size:13px;width:18px;height:18px;border-radius:50%;padding:0;line-height:1;flex:none}

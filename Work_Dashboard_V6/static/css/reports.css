@@ -1,0 +1,12 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Reports and owner workload */
+.ownerRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 12px;background:#f1f5fa;margin:4px 0;border:1px solid transparent;border-radius:6px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.ownerRow:hover{border-color:var(--blue);background:#eef5fc}
+.ownOpen{color:#9b5800;font-weight:600}.ownClosed{color:var(--green);font-weight:600}
+.ownerTable{width:100%;border-collapse:collapse}
+.ownerTable th,.ownerTable td{padding:8px;border-bottom:1px solid #e3e9f0;text-align:left;vertical-align:top}
+.ownerTable th{background:#f1f5fa;color:var(--navy);font-size:12px;text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0}
+.ownerTable td:nth-child(1),.ownerTable td:nth-child(3),.ownerTable td:nth-child(4),.ownerTable td:nth-child(5){white-space:nowrap}
+.ownerTable .closedRow td{color:#7a8797}
+.ownerTable .overdue{color:var(--red);font-weight:700}
+.status.closedSt{background:#e7f4ee;color:var(--green)}

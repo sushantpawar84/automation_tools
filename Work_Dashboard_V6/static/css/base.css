@@ -1,0 +1,26 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Theme variables, reset, buttons, form controls, messages and the loading overlay */
+:root{--navy:#17365d;--blue:#2f75b5;--bg:#f4f7fb;--green:#16835b;--orange:#e88b19;--red:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font:14px Segoe UI,Arial;background:var(--bg);color:#203047}
+.bar,.actions,.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{margin-bottom:12px}
+.btn{border:0;border-radius:8px;padding:9px 12px;cursor:pointer;font-weight:600}
+.btn:disabled{opacity:.55;cursor:wait}
+.blue{background:var(--blue);color:#fff}.white{background:#fff;color:var(--navy)}.green{background:var(--green);color:#fff}
+.orange{background:var(--orange);color:#fff}.violet{background:#6d5bd0;color:#fff}.grey{background:#e6ebf1}
+.outline{background:#fff;color:var(--navy);border:1px solid #b9c4d0}
+.pill{background:#edf2f7;border-radius:16px;padding:4px 9px;font-size:12px}
+.error{display:none;background:#fde8e7;color:#8e1b14;padding:10px;border-radius:8px;margin-bottom:12px;white-space:pre-wrap}
+.toast{display:none;background:#fff7e0;color:#7a5200;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.full{grid-column:1/-1}
+label{font-weight:600}
+input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-radius:7px;margin-top:4px;font:inherit}
+.required>span:after{content:' *';color:#c00}
+.grid>*{min-width:0}
+.small{font-size:12px;color:#607089;font-weight:400}
+.loaderMask{display:none;position:fixed;inset:0;background:#0a234dcc;z-index:9999;align-items:center;justify-content:center;flex-direction:column;color:#fff;font-size:16px}
+.spinner{width:54px;height:54px;border:6px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.invalid{border-color:var(--red)!important;box-shadow:0 0 0 2px #c0392b33}

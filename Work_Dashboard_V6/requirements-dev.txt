@@ -1,0 +1,6 @@
+-r requirements.txt
+# Automated E2E tests (tests/e2e). Not needed to run the dashboard itself.
+pytest>=8.0
+playwright>=1.45
+# Tutorial video (scripts/make_tutorial.py): ffmpeg for encoding the MP4.
+imageio-ffmpeg>=0.5

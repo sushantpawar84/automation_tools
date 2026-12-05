@@ -1,0 +1,15 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* 'Add existing task(s)' dialog */
+.pickBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid #ddd}
+.pickBar input[type=search]{flex:1;min-width:200px;margin:0}
+.pickBar label{display:flex;gap:6px;align-items:center;white-space:nowrap;cursor:pointer}
+.pickBar label input{width:auto;margin:0}
+.pickRow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #d5dde7;border-radius:8px;margin:0 0 8px;cursor:pointer;background:#fff;font-weight:400}
+.pickRow:hover{border-color:var(--blue)}
+.pickRow[hidden]{display:none}
+.pickRow:has(.taskChk:checked){background:#eef5fc;border-color:var(--blue);box-shadow:inset 4px 0 0 var(--blue)}
+.pickRow input.taskChk{width:18px;height:18px;margin:0;flex:none;accent-color:var(--blue);cursor:pointer}
+.pickMain{flex:1;min-width:0}
+.pickTitle{font-weight:700;word-break:break-word}
+.pickMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pickRow .btn{flex:none;padding:6px 14px}

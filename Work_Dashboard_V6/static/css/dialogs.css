@@ -1,0 +1,32 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+/* Dialogs, dialog forms, status picker and column-order list (Create new Excel) */
+.colOrder{margin:0;padding:0;list-style:none;counter-reset:col}
+.colOrder li{counter-increment:col;display:flex;align-items:center;gap:10px;border:1px solid #d5dde7;border-radius:8px;padding:6px 10px;margin-bottom:5px;background:#fff;cursor:grab}
+.colOrder li:before{content:counter(col);width:22px;color:#607089;font-size:12px;text-align:right}
+.colOrder li .nm{flex:1;font-weight:600}
+.colOrder li .btn{padding:3px 8px}
+.colOrder li.dragging{opacity:.45}
+.colOrder li.dropBefore{border-top:3px solid var(--blue)}
+dialog{border:0;border-radius:12px;width:min(760px,94vw);max-height:88vh;padding:0}
+dialog::backdrop{background:#001a3a88}
+.head{position:sticky;top:0;background:#fff;padding:16px;border-bottom:1px solid #ddd;z-index:2;display:flex;justify-content:space-between;align-items:center}
+.body{padding:16px}
+.option{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eee}
+.stickyTop{position:sticky;top:0;z-index:3;background:#fff}
+.stickyTop .head{position:static}
+#selectedFile{word-break:break-all}
+#completedList .card[hidden]{display:none}
+.remForm{display:flex;flex-direction:column;gap:14px}
+.remNote{background:#fff7e0;color:#7a5200;border-radius:8px;padding:10px 12px;font-size:13px}
+.remSection{display:flex;flex-direction:column;gap:8px}
+.remLabel{font-weight:600}
+.remTime{display:flex;gap:8px;align-items:center}
+.remTime input{width:auto;margin:0}
+.remTime .btn{padding:6px 10px}
+#remAddTime{align-self:flex-start}
+.remDays{display:flex;flex-wrap:wrap;gap:6px}
+.remDay{display:flex;gap:6px;align-items:center;border:1px solid #d5dde7;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600}
+.remDay input{width:auto;margin:0}
+.remDay:has(input:checked){border-color:var(--blue);background:#eef5fc}
+#btnReminders[data-state=on]{box-shadow:inset 0 0 0 2px var(--green)}
+#completedList .card[hidden],.remDisable[hidden]{display:none}

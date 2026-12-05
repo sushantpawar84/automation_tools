@@ -10,13 +10,13 @@ if not defined PY (
   echo Python 3.8 or newer is required but was not found.
   echo Install it from https://www.python.org/downloads/  ^(tick "Add python.exe to PATH"^)
   echo or run:  winget install -e --id Python.Python.3.12
-  echo See SETUP_README.txt for details.
+  echo See docs\user-guide\SETUP_README.txt for details.
   pause
   exit /b 1
 )
 
 rem Installs missing Python packages; stops here if something required is still missing.
-%PY% check_prerequisites.py --install >"%TEMP%\today_dashboard_check.log" 2>&1
+%PY% scripts\check_prerequisites.py --install >"%TEMP%\today_dashboard_check.log" 2>&1
 if errorlevel 1 (
   type "%TEMP%\today_dashboard_check.log"
   echo.
