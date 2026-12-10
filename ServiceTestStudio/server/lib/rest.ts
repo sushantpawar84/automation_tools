@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { randomUUID } from 'node:crypto';
 import type { Operation, Project, Service } from '../../shared/types.ts';
 import { ValidationError } from './store.ts';

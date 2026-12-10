@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE.
 # Fallback for when the public npm registry cannot be reached: runs npm against a Nexus
 # (or other private) registry using NEXUS_USERNAME / NEXUS_PASSWORD from the Process, User
 # or Machine environment. The registry URL can be overridden with NEXUS_NPM_REGISTRY.

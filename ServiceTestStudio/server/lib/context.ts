@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ClassPatterns } from '../../shared/types.ts';
 import { config } from '../config.ts';

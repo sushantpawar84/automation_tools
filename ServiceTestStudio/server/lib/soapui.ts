@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createHash, randomUUID } from 'node:crypto';
 import type { ImportedSoapUiTestCase, ImportedTestStep, Operation, Project, ProjectPreview, Service } from '../../shared/types.ts';
 import { attr, kid, kids, localName, parseXml, root, text, type XNode } from './xml.ts';

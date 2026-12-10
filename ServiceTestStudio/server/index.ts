@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { config } from './config.ts';
 import { createApp } from './app.ts';
 import { DEFAULT_ADMIN, ensureDefaultAdmin } from './lib/auth.ts';

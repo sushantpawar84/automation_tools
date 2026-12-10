@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { findTopLevel, lineAt, matchBracket, maskJava, skipWs, splitTopLevel, type Source } from './source.ts';
 
 export interface Param {

@@ -1,5 +1,8 @@
 # Service Test Studio
 
+Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE.
+Licensed under Apache-2.0. See [LICENSE](LICENSE).
+
 A web UI for importing, authoring, running and reporting **SOAP and REST service tests**. It works with any SoapUI
 project, WSDL/REST URL and (optionally) Java service code base.
 

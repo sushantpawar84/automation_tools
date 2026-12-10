@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { analyzeCondition, fieldOfExpr, type FieldConstraint } from './conditions.ts';
 import { baseType, extractCalls, type Call, type MethodDecl, type Stmt } from './parse.ts';
 import type { ClassRef, JavaProject } from './project.ts';

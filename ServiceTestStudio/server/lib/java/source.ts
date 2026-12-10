@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 /**
  * Low-level helpers for scanning Java source without a full compiler.
  * The "masked" text has comments replaced by spaces and string/char literal contents replaced by

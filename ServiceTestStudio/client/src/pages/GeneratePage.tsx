@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { AnalysisSummary, ClassSearchResult, Environment, GenerationOptions, GenerationResult, Operation, TestCase } from '../../../shared/types.ts';
 import { api, isAbort, newId } from '../api.ts';

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { baseType, parseBody, parseJavaFile, type ClassDecl, type JavaFile, type MethodDecl, type Stmt } from './parse.ts';

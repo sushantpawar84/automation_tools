@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. -->
 <con:soapui-project id="fixture-1" name="Sample Bank" soapui-version="5.7.2" xmlns:con="http://eviware.com/soapui/config">
   <con:settings/>
   <con:interface xsi:type="con:WsdlInterface" name="AccountBinding" type="wsdl" soapVersion="1_1" definition="http://127.0.0.1:4010/wsdl/account.wsdl" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">

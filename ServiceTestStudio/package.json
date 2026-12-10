@@ -1,6 +1,8 @@
 {
   "name": "service-test-studio",
   "private": true,
+  "author": "Sushant Singh Pawar, Senior Manager Development",
+  "license": "Apache-2.0",
   "version": "0.2.0",
   "description": "UI for importing, authoring, executing and reporting SOAP and REST service tests.",
   "type": "module",

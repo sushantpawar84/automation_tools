@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useMemo, useState } from 'react';
 import type { Outcome, Run, RunListItem } from '../../../shared/types.ts';
 import { formatPassRate, OUTCOME_LABELS, OUTCOME_ORDER } from '../../../shared/summary.ts';

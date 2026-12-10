@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE.
 """Builds the training video (MP4) and the animated slide deck (PPTX) from tutorial/record.ts output.
 
     python tutorial/build.py [work-dir] [out-dir]

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Outcome } from '../../../shared/types.ts';
 import { OUTCOME_LABELS } from '../../../shared/summary.ts';

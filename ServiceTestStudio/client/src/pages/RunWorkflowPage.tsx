@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useRef, useState } from 'react';
 import type { Run, Workflow, WorkflowPlan } from '../../../shared/types.ts';
 import { isPotentiallyStateChanging } from '../../../shared/summary.ts';

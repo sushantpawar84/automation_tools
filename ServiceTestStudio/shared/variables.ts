@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import type { TestCase } from './types.ts';
 
 /** `${name}` or SoapUI-style `${#Scope#name}`; must match the runner's substitution pattern. */

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 /** Deterministic SOAP/REST/WSDL endpoints used by the regression tests. Listens on 127.0.0.1 only. */

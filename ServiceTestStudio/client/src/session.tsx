@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createContext, useCallback, useContext, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { SessionInfo, UserInfo } from '../../shared/types.ts';
 import { api, AUTH_EVENT, getActAs, setActAs } from './api.ts';

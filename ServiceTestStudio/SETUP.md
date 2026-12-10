@@ -1,5 +1,8 @@
 # Service Test Studio – Setup Guide
 
+Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE.
+Licensed under Apache-2.0. See [LICENSE](LICENSE).
+
 Step-by-step instructions for setting up Service Test Studio (STS) on a new machine. You can install the studio
 in any folder, either next to your service code or somewhere else. STS is a multi-user application: one person
 installs and runs the server, everyone else signs in from a browser.

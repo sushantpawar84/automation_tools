@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createHash } from 'node:crypto';
 import type { Environment, Project, Run, RunListItem, TestCaseFile, TestCaseFileInfo, Workflow } from '../../shared/types.ts';
 import { currentUserId } from './context.ts';

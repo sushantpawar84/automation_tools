@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import type { CaseResult, Outcome, RunSummary } from './types.ts';
 
 /** Each case contributes exactly one terminal outcome; "executed" means a request was attempted. */

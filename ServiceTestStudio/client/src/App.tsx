@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useRef, useState } from 'react';
 import { CodebaseSetup } from './components/CodebaseSetup.tsx';
 import { Dialog, Notices } from './components/ui.tsx';
@@ -167,6 +168,9 @@ export function App() {
             {current.page === 'admin' && <AdminPage />}
           </>
         )}
+        <footer className="app-attribution">
+          Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE.
+        </footer>
       </main>
       <Dialog />
     </div>

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import type { TestCase } from './types.ts';
 
 /** Returns blocking problems for a case, or an empty list if it may be sent. Shared by the UI and the runner. */

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import type { AdminProject, Role, UserSummary } from '../../../shared/types.ts';
 import { api } from '../api.ts';

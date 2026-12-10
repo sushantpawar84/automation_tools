@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { randomUUID } from 'node:crypto';
 import type { Assertion, Evidence, GenerationResult, Operation, Service, TestCase } from '../../shared/types.ts';
 import { sourceRoots } from './context.ts';

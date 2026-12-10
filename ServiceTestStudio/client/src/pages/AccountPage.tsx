@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { Card } from '../components/ui.tsx';
 import { ChangePasswordForm, useSession } from '../session.tsx';
 import { useApp } from '../state.tsx';
