@@ -24,6 +24,8 @@ def test_every_language_file_matches_english():
             assert cat[key].strip(), f'{code}: empty value for {key}'
             assert set(PH.findall(cat[key])) == set(PH.findall(text)), f'{code}: placeholders differ in {key}'
             assert '<' not in cat[key], f'{code}: HTML in {key}'
+            if key.startswith('taskFinder.') or key in ('main.findTasks', 'main.filterToday'):
+                assert '??' not in cat[key], f'{code}: corrupted translation in {key}'
 
 
 @pytest.mark.sanity
@@ -106,6 +108,7 @@ def test_every_language_renders_every_screen(app, code):
 
     no_raw_keys('body > header'); no_raw_keys('.layout')
     for opener, dlg in [('#btnCreateTask', '#newDlg'), ('#btnAddExisting', '#listDlg'), ('#btnPlanWeek', '#planDlg'),
+                        ('#btnFindTasks', '#taskFinderDlg'), ('#btnFilterToday', '#taskFinderDlg'),
                         ('#btnCompleted', '#completedDlg'), ('#btnReports', '#reportsDlg'), ('#btnColumnSettings', '#sheetDlg'),
                         ('#btnCreateExcel', '#createWbDlg'), ('#btnReminders', '#remDlg')]:
         p.locator(opener).click()

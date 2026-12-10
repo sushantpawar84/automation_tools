@@ -8,7 +8,7 @@ Usage (from the app folder):
     python scripts/check_prerequisites.py --install  # also pip-install missing Python packages
 Exit code 0 = ready to run, 1 = something required is missing.
 """
-import importlib.util, os, platform, socket, subprocess, sys
+import importlib.util, os, platform, site, socket, subprocess, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the app folder (this script lives in scripts/)
 SETUP_DOC = os.path.join('docs', 'user-guide', 'SETUP_README.txt')
@@ -24,7 +24,10 @@ def have(module): return importlib.util.find_spec(module) is not None
 def in_venv(): return sys.prefix != getattr(sys, 'base_prefix', sys.prefix)
 
 def pip_cmd(*pkgs):
-    return [os.path.basename(sys.executable), '-m', 'pip', 'install', *([] if in_venv() else ['--user']), *pkgs]
+    # --user only where the user site is used and Python's own folder is read-only (e.g. a system-wide install);
+    # the no-admin embeddable Python ignores the user site, so it installs into its own folder.
+    user = not in_venv() and site.ENABLE_USER_SITE and not os.access(sys.prefix, os.W_OK)
+    return [os.path.basename(sys.executable), '-m', 'pip', 'install', *(['--user'] if user else []), *pkgs]
 
 def pip_install(*pkgs):
     cmd = [sys.executable] + pip_cmd(*pkgs)[1:]
@@ -58,6 +61,8 @@ def main():
     # 3. tkinter (Windows file open/save dialogs)
     if have('tkinter'):
         line(OK, 'tkinter (file dialogs)')
+    elif OS == 'Windows':
+        line(OK, 'file dialogs (Windows dialogs; tkinter is not installed)')
     else:
         hint = {'Linux': 'sudo apt install python3-tk  (Fedora: sudo dnf install python3-tkinter, Arch: sudo pacman -S tk)',
                 'Darwin': 'brew install python-tk   (or install Python from python.org, which includes it)'}.get(

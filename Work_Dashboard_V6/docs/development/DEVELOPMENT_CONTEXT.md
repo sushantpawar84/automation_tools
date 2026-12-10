@@ -1,4 +1,4 @@
-# Today Work Dashboard - Consolidated Development Context
+# ORQESTRA - Consolidated Development Context
 
 ## 1. Objective
 Build a local, app-like HTML dashboard backed by an existing Excel work tracker. The dashboard is intended to answer one question every day: **What should I work on today?**
@@ -6,6 +6,15 @@ Build a local, app-like HTML dashboard backed by an existing Excel work tracker.
 The application must read tasks from a user-selected Excel workbook and user-selected worksheet, recommend five open tasks, allow day-level task management, and write task changes back to the same Excel workbook.
 
 This document consolidates requirements and refinements made through Versions 1-6. Treat the latest requirement in any conflicting area as authoritative.
+
+### Brand and navigation
+- Show **ORQESTRA** and the tagline **Orchestrate Your Work. Own Your Outcomes.** prominently in the application header and footer, presentation, and tutorial video.
+- Use the ORQESTRA logo (`static/img/orqestra-logo.svg`: open orchestration rings with a gold conductor's baton forming the tail of the Q) in the header, as the browser icon, on the tutorial title cards and on the presentation cover. It is an original design and must not copy third-party marks.
+- Tutorial captions are translucent and are placed away from the control being highlighted, so they never hide it; the presentation uses caption-free screenshots in which the explained control is fully visible and ringed.
+- Place Find tasks, Refresh from Excel, and Enable reminders / Update-Disable reminders as inline link-style controls at the top right of the header, with the language selector below them. On narrow screens the controls may wrap.
+- Place another Refresh from Excel control, styled as a link like the header ones, at the right of the footer.
+- Provide a task finder popup covering all workbook tasks regardless of status, with text, category, subcategory, status, priority, owner, source, and selectable date-field/range filters. A Today dashboard control opens the same finder scoped to today's list.
+- Keep the workbook source panel focused on workbook information; do not add another panel for these controls.
 
 ---
 
@@ -294,8 +303,11 @@ The folder layout and module responsibilities are described in `docs/development
 
 Cross-platform setup (V6+):
 - `scripts/check_prerequisites.py` checks Python ≥ 3.8, pip, tkinter, openpyxl, pywin32 (Windows, optional), app files, folder write access and port 8765; `--install` installs missing packages. Both launchers run it.
+- Windows startup (`Start_Today_Dashboard.bat` -> `scripts/start_orqestra.ps1`): a startup window lists every requirement with a tick or cross: Windows 10+, at least 2 GB free on the app's drive, a desktop spreadsheet app, Python 3.8+, Python packages (installed automatically), complete and writable app files, and port 8765. Failed items get a fix button: **Install Python (no admin)** downloads the Python embeddable zip into `%LOCALAPPDATA%\ORQESTRA\Python` (override with `ORQESTRA_PYTHON_DIR`), unzips it, installs pip and the packages and adds the folder to the user PATH; **Install MS Office** opens Software Center or office.com and **Get LibreOffice** its download page; **Free up disk space** opens Storage settings. **Continue** re-checks; while anything is still missing ORQESTRA does not start and an error message is shown with a Close button. When everything passes the server starts, "Application started" is shown, the app opens in the default browser, and a **Stop server** button stops it (closing the window while it runs asks whether to stop it). Without Tk (the embeddable Python) the file dialogs use the Windows dialogs.
+- macOS / Linux startup (`start_today_dashboard.sh`; on macOS also `Start_Today_Dashboard.command` for Finder): the same checklist as a terminal menu (macOS 10.15+ or Linux, 2 GB, spreadsheet app, Python, packages, files, port). Letters replace the buttons: **P** installs Python without admin rights (python-build-standalone 3.12.8, includes tkinter) into `~/Library/Application Support/ORQESTRA/Python` (macOS) or `~/.local/share/orqestra/python` (Linux) and adds it to PATH through the shell profile; **S** helps install a spreadsheet app; **D** helps free disk space; **C** checks again; **Q** closes. On success it shows "Application started", opens the browser and offers **S** Stop server / **O** Open / **Q** Close. macOS installs missing Python packages automatically; Linux only checks and shows the commands, then waits for the user to confirm with C (the Python install is offered but runs only when chosen). `--check` prints the checks without starting anything.
+- Any desktop spreadsheet app is supported (Excel, LibreOffice, Apache OpenOffice, Numbers, ONLYOFFICE, Gnumeric, WPS Office). Only Excel on Windows can stay open while ORQESTRA writes (through COM); otherwise ORQESTRA refuses to save while the workbook's lock file exists (`.~lock.<name>#` from LibreOffice / OpenOffice, `~$<name>` from Excel outside Windows) and tells the user to close it there.
 - `requirements.txt` lists the Python packages.
-- `start_today_dashboard.sh` is the Linux/macOS launcher; `scripts/create_desktop_shortcut.sh` creates a Linux app-menu entry + desktop icon, or a macOS `.app` in ~/Applications + Desktop alias (optionally added to the Dock).
+- `start_today_dashboard.sh` is the Linux/macOS launcher (terminal startup checklist, see above); `scripts/create_desktop_shortcut.sh` creates a Linux app-menu entry + desktop icon (opened in a terminal), or a macOS `.app` in ~/Applications + Desktop alias (optionally added to the Dock) that opens the checklist in Terminal.
 - `scripts/Create_Desktop_Shortcut.ps1` creates Desktop and Start-menu shortcuts that can be pinned to the taskbar.
 - Starting the app while it is already running only reopens the browser.
 - `docs/user-guide/SETUP_README.txt` contains step-by-step installation for Windows, macOS and Linux.

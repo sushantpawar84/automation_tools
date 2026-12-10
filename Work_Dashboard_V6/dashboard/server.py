@@ -46,7 +46,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 taken=set(s['today'])|planned_ids(s)
                 avail=sorted([t for t in byid.values() if t['Task ID'] not in taken],key=score,reverse=True)
                 self.sendj({'today':active,'available':avail,'plan':plan,'todayDate':current_day().isoformat(),'planDays':PLAN_DAYS,'warning':warning,
-                            'lists':lists,'info':info,'config':config_info(),'openCount':len(byid),'allTasks':list(byid.values())})
+                            'lists':lists,'info':info,'config':config_info(),'openCount':len(byid),'allTasks':list(byid.values()),'tasks':tasks})
             except Exception as e:self.senderr(e)
             return
         if path=='/today_dashboard.html':  # old address (bookmarks, earlier shortcuts)

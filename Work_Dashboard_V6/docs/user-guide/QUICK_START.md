@@ -1,13 +1,36 @@
-# Work Dashboard V6 - Quick Start Guide to New Features
+# ORQESTRA - Quick Start Guide
+
+*Orchestrate Your Work. Own Your Outcomes.*
 
 ## 🚀 Starting the Dashboard
 
-1. Run `Start_Today_Dashboard.bat` or execute:
+1. Double-click `Start_Today_Dashboard.bat` (Windows) or `Start_Today_Dashboard.command` (macOS), or run
+   `./start_today_dashboard.sh` (macOS / Linux). The ORQESTRA startup checklist checks the system, 2 GB of free
+   disk space, a spreadsheet app (Excel, LibreOffice, OpenOffice, Numbers ...), Python and its packages, ticks each
+   requirement that passes and crosses each that fails:
+   - **Install Python (no admin)** (`P` in the terminal) installs Python into your user folder and adds it to PATH.
+   - **Install MS Office** / **Get LibreOffice** / **Free up disk space** (`S` / `D`) help with the rest; fix the item,
+     then press **Continue** (`C`). On Linux the launcher only shows the commands to run.
+   - ORQESTRA starts only when everything is ticked; it then opens in your browser. Use **Stop server** (`S`) to stop it.
+
+   Or execute:
    ```
    python today_dashboard.py
    ```
 2. Browser opens automatically
 3. Select your Excel file or create a new one
+
+---
+
+## Finding and Filtering Tasks
+
+Select **Find tasks** among the links at the top right of the header to browse every task in the workbook, including open, completed, closed and cancelled tasks. Search all task details or combine filters for status, category, subcategory, priority, owner, source, and a date range. Choose whether the date range applies to the due date, start date, or last-updated date.
+
+On the Today dashboard, select **Filter today's tasks** to open the same popup already scoped to today's list. Change the scope to **All tasks** at any time, or clear filters to start over.
+
+**Refresh from Excel** is a link at the top right of the header and at the right of the footer. The header's reminder link is alongside it, with the language selector below.
+
+New to ORQESTRA? Watch the [tutorial video](../tutorial/README.md) or click through the [interactive tutorial slides](../tutorial/ORQESTRA_Tutorial.pptx).
 
 ---
 
@@ -223,7 +246,7 @@ No spaces required (auto-formatted)
 ## 🎯 Common Workflows
 
 ### Workflow 1: Daily Stand-up Prep
-1. Click "Refresh from Excel" (top-left)
+1. Click "Refresh from Excel" in the header or footer
 2. View "Today" section
 3. Click "Reports" to see priority distribution
 4. Update status as work progresses

@@ -92,3 +92,21 @@ def test_failed_save_shows_error_and_changes_nothing(app):
     expect(err).to_contain_text('Nothing was saved to Excel')
     expect(app.card('T-002')).to_be_visible()
     assert app.excel()['T-002'] == before
+
+
+def test_save_is_refused_while_another_spreadsheet_app_has_the_workbook_open(app):
+    """LibreOffice / OpenOffice keep their own copy of an open workbook and would overwrite our save later."""
+    before = app.excel()['T-002']
+    lock = app.workbook.parent / f'.~lock.{app.workbook.name}#'
+    lock.write_text('ORQESTRA test,host,user,10.12.2026 22:00,file:///', encoding='utf-8')
+    try:
+        app.card('T-002').locator('[data-act="complete"]').click()
+        err = app.page.locator('#err')
+        expect(err).to_contain_text('The workbook is open in LibreOffice / OpenOffice')
+        expect(err).to_contain_text(lock.name)
+        expect(err).to_contain_text('Nothing was saved to Excel')
+        assert app.excel()['T-002'] == before
+    finally:
+        lock.unlink()
+    app.card('T-002').locator('[data-act="complete"]').click()
+    expect(app.card('T-002')).to_have_count(0)

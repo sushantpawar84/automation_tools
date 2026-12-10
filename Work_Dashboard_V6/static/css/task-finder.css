@@ -1,0 +1,27 @@
+/* ORQESTRA task finder dialog */
+.credit{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
+.footerIdentity{font-size:12px;line-height:1.6}
+.footerActions{flex:0 0 auto}
+.footerLink{padding:2px 0;border:0;background:transparent;color:var(--navy);cursor:pointer;font:600 13px Segoe UI,Arial;text-decoration:underline;text-decoration-color:#17365d66;text-underline-offset:4px}
+.footerLink:hover,.footerLink:focus-visible{color:var(--blue);text-decoration-color:currentColor}
+.footerLink:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:2px}
+.taskFinderDlg{width:min(1120px,96vw)}
+.finderFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px 16px}
+.finderFilters label{min-width:0;font-size:12px}
+.finderSearch{grid-column:span 2}
+.finderSummary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 16px 12px}
+#taskFinderCount{font-size:12px;color:#607089}
+.taskFinderResults{max-height:54vh;overflow:auto;padding:0 16px 16px}
+.taskResult{padding:12px 4px;border-bottom:1px solid #e1e7ee}
+.taskResult:last-child{border-bottom:0}
+.taskResultHead,.taskResultMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.taskResultHead{justify-content:space-between;margin-bottom:7px}
+.taskResultMeta .small{color:#607089}
+.finderEmpty{padding:18px 4px;color:#607089}
+@media(max-width:720px){
+  .finderFilters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .finderSearch{grid-column:span 2}
+  .credit{align-items:stretch;flex-direction:column}
+  .footerActions{align-self:flex-end}
+}
+@media(max-width:420px){.finderFilters{grid-template-columns:1fr}.finderSearch{grid-column:auto}}

@@ -22,14 +22,16 @@ Contents
 1. FILES IN THIS FOLDER
 -------------------------------------------------------------------------------
   today_dashboard.py           Start the app with this file (the master entry point).
-  Start_Today_Dashboard.bat    Windows launcher (checks prerequisites, then starts the app).
-  start_today_dashboard.sh     Linux / macOS launcher.
+  Start_Today_Dashboard.bat    Windows launcher: opens the startup checklist window, then starts the app.
+  start_today_dashboard.sh     macOS / Linux launcher: startup checklist in the terminal, then starts the app.
+  Start_Today_Dashboard.command  macOS: double-click in Finder to run start_today_dashboard.sh in Terminal.
   requirements.txt             Python packages (openpyxl; pywin32 on Windows only).
   My_Task_Tracker_sample.xlsx  Sample workbook, used until you select your own.
   dashboard/                   Application code (web server, Excel access, task logic) - one module per feature.
   static/                      The dashboard page: index.html, css/ and js/.
   assets/                      App icon (dashboard_icon.ico / .png) used by the shortcuts.
   scripts/                     Helper scripts:
+    start_orqestra.ps1           Windows startup window: requirement checklist, fixes, start / stop of the server.
     check_prerequisites.py       Checks everything the app needs; "--install" adds missing Python packages.
     Create_Desktop_Shortcut.ps1  Windows: creates Desktop + Start-menu shortcuts (pinnable to the taskbar).
     create_desktop_shortcut.sh   Linux: app-menu entry + desktop icon.  macOS: an app in ~/Applications + Desktop alias (+ Dock).
@@ -54,8 +56,18 @@ Contents
   Optional
     - Windows only: Python package pywin32 - lets the dashboard update a workbook while it is OPEN in desktop Excel.
       Without it, close the workbook in Excel before making changes from the dashboard.
-    - Microsoft Excel (or LibreOffice / Numbers) to view and edit the workbook yourself.
-      The dashboard itself does not need Excel.
+
+  Spreadsheet app - any desktop spreadsheet app works: Microsoft Excel, LibreOffice, Apache OpenOffice, Numbers (macOS),
+    ONLYOFFICE, Gnumeric or WPS Office. Only Excel on Windows can stay open while ORQESTRA changes the workbook; with any
+    other app (and Excel for Mac) close the workbook there first - ORQESTRA refuses to save while it sees the app's
+    lock file next to the workbook, so your changes are never overwritten.
+
+  The launchers require, and check every time:
+    - Windows 10+ (Start_Today_Dashboard.bat), macOS 10.15+ or Linux (start_today_dashboard.sh)
+    - at least 2 GB free on the drive that holds ORQESTRA
+    - a spreadsheet app (see above)
+    - Python 3.8+ with its packages, complete and writable app files, port 8765 free (or ORQESTRA already running)
+  They do not start ORQESTRA until every item is ticked (see Step 5 of sections 3, 4 and 5).
 
   Check what is present / missing (any OS), from the app folder:
       Windows :  python scripts/check_prerequisites.py          (or: py -3 scripts/check_prerequisites.py)
@@ -77,6 +89,7 @@ Contents
 3. INSTALLATION - WINDOWS 10 / 11
 -------------------------------------------------------------------------------
   Step 1 - Install Python (skip if "python --version" shows 3.8+)
+     Easiest: skip this step - Start_Today_Dashboard.bat offers "Install Python (no admin)" (see Step 5).
      Option A: https://www.python.org/downloads/ -> download the Windows installer and run it.
                On the first screen tick "Add python.exe to PATH". Keep "tcl/tk and IDLE" ticked (it is by default).
      Option B: in PowerShell:   winget install -e --id Python.Python.3.12
@@ -98,8 +111,19 @@ Contents
      Expect "READY". Fix anything marked [MISSING].
 
   Step 5 - Start the dashboard
-     Double-click Start_Today_Dashboard.bat. A minimised window runs the server and your browser opens
-     http://127.0.0.1:8765. Keep that minimised window open while you use the dashboard (closing it stops the app).
+     Double-click Start_Today_Dashboard.bat. The ORQESTRA startup window opens and checks, one line each
+     (tick = passed, cross = failed): Windows 10+, 2 GB free disk space, a spreadsheet app, Python 3.8+, Python packages
+     (installed automatically), application files and port 8765.
+       - Python missing -> "Install Python (no admin)": downloads the Python embeddable zip from python.org into
+         %LOCALAPPDATA%\ORQESTRA\Python (set ORQESTRA_PYTHON_DIR for another folder), unzips it, installs pip and
+         the packages, adds the folder to your user PATH environment variable, then checks again. No admin rights.
+       - No spreadsheet app -> "Install MS Office" opens Software Center (company PCs) or office.com; "Get LibreOffice"
+         opens the free LibreOffice download. Install one, then press Continue.
+       - Low disk space -> "Free up disk space" opens Storage settings; free at least 2 GB, then press Continue.
+     Continue checks again. While anything is still crossed ORQESTRA does NOT start: an error message is shown
+     and Close ends the launcher. When everything is ticked, the server starts in the background, the window shows
+     "Application started" and http://127.0.0.1:8765 opens in your default browser. Press "Stop server" to stop it.
+     Closing the window while ORQESTRA runs asks whether to stop it or keep it running in the background.
 
   Step 6 - Create shortcuts (recommended) - see section 7.
 
@@ -107,29 +131,41 @@ Contents
 -------------------------------------------------------------------------------
 4. INSTALLATION - macOS
 -------------------------------------------------------------------------------
-  Step 1 - Install Python (skip if "python3 --version" in Terminal shows 3.8+ AND "python3 -c 'import tkinter'" works)
-     Option A (recommended): https://www.python.org/downloads/macos/ -> run the installer (includes tkinter).
-                             Afterwards run "Install Certificates.command" from /Applications/Python 3.x/.
+  Step 1 - Install Python - or skip this step: the launcher offers "[P] Install Python (no admin)" (see Step 5).
+     Option A: https://www.python.org/downloads/macos/ -> run the installer (includes tkinter).
+               Afterwards run "Install Certificates.command" from /Applications/Python 3.x/.
      Option B (Homebrew):    brew install python python-tk
      Note: the Apple-supplied /usr/bin/python3 (Xcode command-line tools) may lack a working tkinter; prefer A or B.
 
   Step 2 - Copy the app folder, e.g. to ~/Apps/Today_Work_Dashboard
 
-  Step 3 - Install packages and make the scripts executable (Terminal, in the app folder):
+  Step 3 - Make the scripts executable (Terminal, in the app folder; not needed for a git clone):
          cd ~/Apps/Today_Work_Dashboard
-         python3 -m pip install --user -r requirements.txt
-         chmod +x start_today_dashboard.sh scripts/create_desktop_shortcut.sh
+         chmod +x start_today_dashboard.sh Start_Today_Dashboard.command scripts/create_desktop_shortcut.sh
 
-  Step 4 - Verify:   python3 scripts/check_prerequisites.py      -> expect "READY"
+  Step 4 - Verify (optional):   ./start_today_dashboard.sh --check
 
-  Step 5 - Start:    ./start_today_dashboard.sh           -> browser opens http://127.0.0.1:8765
-     The server runs in the background (log: /tmp/today_dashboard.log).
+  Step 5 - Start: double-click Start_Today_Dashboard.command in Finder (or run ./start_today_dashboard.sh in Terminal).
+     Terminal shows the startup checklist, one line each (tick = passed, cross = failed): macOS 10.15+, 2 GB free disk
+     space, a spreadsheet app (Excel, LibreOffice, OpenOffice, Numbers or ONLYOFFICE), Python 3.8+, Python packages
+     (installed automatically), application files and port 8765. For anything crossed, type the letter shown:
+       - [P] Install Python (no admin): downloads Python 3.12.8 (python-build-standalone, the builds used by uv; about
+             70 MB) into ~/Library/Application Support/ORQESTRA/Python (set ORQESTRA_PYTHON_DIR for another folder),
+             installs the packages and adds it to your PATH in ~/.zprofile. Includes tkinter. No admin rights.
+       - [S] opens the LibreOffice download page (or install Excel / Numbers yourself).
+       - [D] opens Storage settings; free at least 2 GB.
+       - [C] checks again. While anything is still crossed ORQESTRA does NOT start: "Startup failed" is shown;
+             [Q] closes the launcher.
+     When everything is ticked the server starts, "Application started" is shown and ORQESTRA opens in your default
+     browser. Type S to stop the server, O to open the browser again, Q to close (asks whether to stop the server).
+     The first time, macOS may ask whether Terminal may run the file: right-click it -> Open -> Open.
 
-  Step 6 - Shortcuts (recommended) - see section 7.
+  Step 6 - Shortcuts (recommended) - see section 7. The app shortcut opens the same checklist in Terminal.
 
   macOS notes
-    - Editing a workbook that is open in Excel for Mac is not supported: close it in Excel before
-      changing tasks from the dashboard, then reopen it to see the changes.
+    - Excel for Mac, LibreOffice and Numbers keep their own copy of an open workbook: close it there before changing
+      tasks from the dashboard, then reopen it to see the changes. ORQESTRA refuses to save while Excel or LibreOffice
+      has it open.
     - The first time the file dialog opens, macOS may ask for permission to access Documents/Desktop - allow it.
 
 
@@ -152,16 +188,28 @@ Contents
        or a private virtual environment inside the app folder (the launcher uses it automatically):
          python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-  Step 4 - Verify:   python3 scripts/check_prerequisites.py      (or .venv/bin/python scripts/check_prerequisites.py)
+  Step 4 - Verify (optional):   ./start_today_dashboard.sh --check
 
-  Step 5 - Start:    ./start_today_dashboard.sh           -> browser opens http://127.0.0.1:8765
-     Log file: /tmp/today_dashboard.log
+  Step 5 - Start:    ./start_today_dashboard.sh   (in a terminal, or from the app-menu shortcut, which opens one)
+     The startup checklist shows, one line each (tick = passed, cross = failed): Linux, 2 GB free disk space,
+     a spreadsheet app (LibreOffice, Apache OpenOffice, ONLYOFFICE, Gnumeric or WPS Office), Python 3.8+,
+     Python packages, application files and port 8765. On Linux nothing is installed for you: the launcher shows
+     the commands to fix each crossed item (D shows what uses your disk space, S how to install a spreadsheet app),
+     you run them, then type C to check again. One exception, only when you choose it:
+       - [P] Install Python (no admin): downloads Python 3.12.8 (python-build-standalone; about 70 MB) into
+             ~/.local/share/orqestra/python, installs the packages into it and adds it to your PATH in ~/.profile
+             (and ~/.bashrc). Includes tkinter. Works on x86_64 and ARM64 Linux with glibc (not Alpine/musl).
+     While anything is still crossed ORQESTRA does NOT start ("Startup failed"; Q closes the launcher). When
+     everything is ticked the server starts, "Application started" is shown and ORQESTRA opens in your default
+     browser. Type S to stop the server, O to open the browser again, Q to close (asks whether to stop the server).
+     Server log: $TMPDIR/orqestra/server_*.log (usually /tmp/orqestra).
 
   Step 6 - Shortcuts (recommended) - see section 7.
 
   Linux notes
     - Close the workbook in LibreOffice/Excel before changing tasks from the dashboard (LibreOffice keeps
-      its own copy in memory and would overwrite the dashboard's changes when you save there).
+      its own copy in memory and would overwrite the dashboard's changes when you save there). ORQESTRA refuses to
+      save while it finds LibreOffice's lock file (.~lock.<workbook>#) next to the workbook.
 
 
 -------------------------------------------------------------------------------

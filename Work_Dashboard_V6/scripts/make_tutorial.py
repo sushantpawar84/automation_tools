@@ -1,9 +1,10 @@
 # Today Work Dashboard - Copyright 2026 Sushant Singh Pawar
 # Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
-"""Records the narrated tutorial video: docs/tutorial/Today_Work_Dashboard_Tutorial.mp4 (+ .srt subtitles + chapter list).
+"""Records the narrated tutorial video: docs/tutorial/ORQESTRA_Tutorial.mp4 (+ .srt subtitles + chapter list).
 
     python scripts/make_tutorial.py            # needs: playwright, imageio-ffmpeg (requirements-dev.txt), Google Chrome
     python scripts/make_tutorial.py --no-voice # captions only (no Windows text-to-speech)
+    python scripts/make_tutorial.py --screens DIR  # no video: caption-free PNG of every highlight (+ screens.json), for slides
 
 It starts its own dashboard on a demo workbook (your tracker, settings and desktop Excel are never touched), drives
 every feature in Chrome with on-screen captions, and narrates each step with the Windows built-in voice.
@@ -15,10 +16,11 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 OUT = APP / 'docs' / 'tutorial'
-VIDEO = OUT / 'Today_Work_Dashboard_Tutorial.mp4'
+VIDEO = OUT / 'ORQESTRA_Tutorial.mp4'
 W, H = 1280, 720
 TODAY = date(2026, 12, 9)  # a Wednesday; the demo data is laid out around it
-VOICE = '--no-voice' not in sys.argv
+SCREENS = Path(sys.argv[sys.argv.index('--screens') + 1]).resolve() if '--screens' in sys.argv else None
+VOICE = '--no-voice' not in sys.argv and not SCREENS
 
 WORK = Path(tempfile.mkdtemp(prefix='dashboard_tutorial_'))
 DATA = WORK / 'data'; DATA.mkdir()
@@ -54,15 +56,17 @@ window.__tut={
     if(document.getElementById('tutCap'))return;
     const s=document.createElement('style');s.textContent=`
       #tutCap,#tutRing,#tutCard{margin:0;border:0;padding:0;background:transparent;overflow:visible}
-      #tutCap{inset:auto auto 16px 50%;transform:translateX(-50%);width:min(1120px,94vw);background:#0b1f3ae8;color:#fff;
-        border-radius:12px;padding:12px 20px;font:19px/1.4 Segoe UI,Arial;box-shadow:0 6px 24px #0008;pointer-events:none}
-      #tutCap b{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#7fc1ff;margin-bottom:2px}
+      #tutCap{inset:auto auto 14px 50%;transform:translateX(-50%);width:min(1040px,92vw);background:#0b1f3a52;color:#fff;
+        border-radius:12px;padding:8px 18px;font:600 17px/1.35 Segoe UI,Arial;pointer-events:none;
+        text-shadow:0 1px 2px #000,0 0 8px #000c}
+      #tutCap b{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a9d6ff;margin-bottom:1px}
       #tutRing{position:fixed;inset:auto;border:3px solid #ffb300;border-radius:10px;box-shadow:0 0 0 4000px #00000026,0 0 18px #ffb300;
         pointer-events:none;transition:all .35s ease}
       #tutCard{inset:0;width:100vw;height:100vh;max-width:none;max-height:none;display:none;place-items:center;text-align:center;
         background:linear-gradient(120deg,#17365d,#2f75b5);color:#fff;font-family:Segoe UI,Arial}
       #tutCard:popover-open{display:grid}
-      #tutCard h1{font-size:46px;margin:0 0 12px} #tutCard p{font-size:22px;margin:6px 0;opacity:.92} #tutCard small{font-size:16px;opacity:.75}`;
+      #tutCard img{width:104px;height:104px;margin-bottom:14px;border-radius:26px;box-shadow:0 8px 28px #0007}
+      #tutCard h1{font-size:46px;margin:0 0 12px;letter-spacing:.12em} #tutCard p{font-size:22px;margin:6px 0;opacity:.92} #tutCard small{font-size:16px;opacity:.75}`;
     document.head.appendChild(s);
     for(const id of ['tutCard','tutRing','tutCap']){const e=document.createElement('div');e.id=id;e.popover='manual';document.body.appendChild(e)}
   },
@@ -71,11 +75,13 @@ window.__tut={
     if(r.dataset.on==='1')this.top(r);if(c.dataset.on==='1')this.top(c)},
   caption(ch,text){this.init();const c=document.getElementById('tutCap');c.innerHTML='<b></b><span></span>';
     c.querySelector('b').textContent=ch;c.querySelector('span').textContent=text;c.dataset.on='1';this.retop()},
+  // keep the caption away from the highlighted control: lower-screen highlights move it to the top
+  place(top){const c=document.getElementById('tutCap');if(!c)return;c.style.top=top?'14px':'auto';c.style.bottom=top?'auto':'14px'},
   ring(b){this.init();const r=document.getElementById('tutRing');Object.assign(r.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'});
-    r.dataset.on='1';this.retop()},
-  noRing(){const r=document.getElementById('tutRing');if(r){r.dataset.on='0';try{r.hidePopover()}catch(x){}}},
+    this.place(b.y+b.h>innerHeight*0.6&&b.y>innerHeight*0.25);r.dataset.on='1';this.retop()},
+  noRing(){const r=document.getElementById('tutRing');if(r){r.dataset.on='0';try{r.hidePopover()}catch(x){}}this.place(false)},
   card(title,lines,small){this.init();const k=document.getElementById('tutCard');
-    k.innerHTML='<div><h1></h1>'+lines.map(()=>'<p></p>').join('')+'<small></small></div>';
+    k.innerHTML='<div><img src="/img/orqestra-logo.svg" alt=""><h1></h1>'+lines.map(()=>'<p></p>').join('')+'<small></small></div>';
     k.querySelector('h1').textContent=title;k.querySelectorAll('p').forEach((p,i)=>p.textContent=lines[i]);
     k.querySelector('small').textContent=small||'';this.top(k);this.retop()},
   noCard(){const k=document.getElementById('tutCard');if(k)try{k.hidePopover()}catch(x){}}
@@ -89,19 +95,31 @@ if(!localStorage.getItem('dashLang'))localStorage.setItem('dashLang','en');
 
 
 class Demo:
-    def __init__(self, page): self.page = page
+    def __init__(self, page): self.page, self.step, self.box, self.snaps = page, 0, None, []
     def loc(self, t): return self.page.locator(t) if isinstance(t, str) else t
     def js(self, code, arg=None): return self.page.evaluate(code, arg)
     def caption(self, chapter, text): self.js('([c,t])=>__tut.caption(c,t)', [chapter, text])
     def retop(self): self.js('__tut.retop()')
-    def noring(self): self.js('__tut.noRing()')
+    def noring(self): self.box = None; self.js('__tut.noRing()')
     def idle(self): self.page.wait_for_load_state('networkidle'); time.sleep(0.3)
 
-    def ring(self, target, pad=6):
+    def snap(self):
+        """--screens only: caption-free screenshot of the current highlight, numbered per step."""
+        if not SCREENS: return
+        time.sleep(0.45)  # let the ring finish moving
+        name = f'step{self.step:02}_{sum(s["step"] == self.step for s in self.snaps)}.png'
+        hide = "v=>{const c=document.getElementById('tutCap');if(c)c.style.visibility=v}"
+        self.js(hide, 'hidden'); self.page.screenshot(path=str(SCREENS / name)); self.js(hide, '')
+        self.snaps.append({'step': self.step, 'file': name, 'box': self.box})
+
+    def ring(self, target, pad=6, snap=True):
         l = self.loc(target).first
         l.scroll_into_view_if_needed(); time.sleep(0.2)
         b = l.bounding_box()
-        if b: self.js('b=>__tut.ring(b)', {'x': b['x'] - pad, 'y': b['y'] - pad, 'w': b['width'] + 2 * pad, 'h': b['height'] + 2 * pad})
+        if b:
+            self.box = {'x': b['x'] - pad, 'y': b['y'] - pad, 'w': b['width'] + 2 * pad, 'h': b['height'] + 2 * pad}
+            self.js('b=>__tut.ring(b)', self.box)
+            if snap: self.snap()
 
     def click(self, target, after=0.6):
         l = self.loc(target).first
@@ -110,15 +128,15 @@ class Demo:
 
     def type(self, target, text, delay=55):
         l = self.loc(target).first
-        self.ring(l); l.click(); l.press_sequentially(text, delay=delay); self.retop()
+        self.ring(l, snap=False); l.click(); l.press_sequentially(text, delay=delay); self.retop(); self.snap()
 
     def select(self, target, value):
         l = self.loc(target).first
-        self.ring(l); time.sleep(0.5); l.select_option(value); time.sleep(0.4); self.retop()
+        self.ring(l, snap=False); time.sleep(0.5); l.select_option(value); time.sleep(0.4); self.retop(); self.snap()
 
     def date(self, target, value):
         l = self.loc(target).first
-        self.ring(l); time.sleep(0.4); l.fill(value); l.dispatch_event('change'); time.sleep(0.4); self.retop()
+        self.ring(l, snap=False); time.sleep(0.4); l.fill(value); l.dispatch_event('change'); time.sleep(0.4); self.retop(); self.snap()
 
     def close(self, dialog):
         self.click(f'{dialog} .head button')
@@ -131,12 +149,13 @@ def step(chapter, text):
     return deco
 
 
-@step('Welcome', 'Welcome to Today Work Dashboard. This tutorial walks you through every feature: the daily focus list, '
-      'creating and editing tasks, dependencies, the week planner, completed tasks, reports, reminders, languages and workbook setup.')
+@step('Welcome', 'Welcome to ORQESTRA: Orchestrate Your Work. Own Your Outcomes. This tutorial walks you through every feature: '
+      'the daily focus list, finding and filtering tasks, creating and editing tasks, dependencies, the week planner, completed tasks, '
+      'reports, reminders, languages and workbook setup.')
 def _(x):
-    x.js('([t,l,s])=>__tut.card(t,l,s)', ['Today Work Dashboard', ['Complete feature tutorial',
-         'Focus list · Tasks · Dependencies · Week planner · Reports · Reminders · Languages · Excel setup'],
-         'Created by Sushant Singh Pawar'])
+    x.js('([t,l,s])=>__tut.card(t,l,s)', ['ORQESTRA', ['Orchestrate Your Work. Own Your Outcomes.',
+         'Focus list · Task finder · Dependencies · Week planner · Reports · Reminders · Languages · Excel setup'],
+         'A local, Excel-powered workspace'])
 
 
 @step('Welcome', 'The dashboard is a small app that runs on your own computer and works directly with your Excel task tracker. '
@@ -157,6 +176,41 @@ def _(x): x.ring('.counts')
 @step('Layout', 'The main area is today\'s focus list. Every working day, the dashboard recommends up to five open tasks, '
       'ranked by priority, due date, status, and how long they have been waiting.')
 def _(x): x.ring('#today')
+
+
+@step('Find tasks', 'Find tasks sits with the links at the top right of the header. It opens every task in your tracker, whatever its status: '
+      'open, completed, closed or cancelled. The counter shows how many tasks are in view.')
+def _(x): x.click('#btnFindTasks'); x.ring('#taskFinderCount')
+
+
+@step('Find tasks', 'Type in the search box to look through every task detail at once: name, ID, status, category, owner or notes.')
+def _(x):
+    x.type('#taskFinderText', 'release'); time.sleep(1.2); x.ring('#taskFinderResults')
+
+
+@step('Find tasks', 'Or combine filters: category, subcategory, status, priority, owner, source, and a date range on the due date, start date '
+      'or last update. The results update as you refine them.')
+def _(x):
+    x.loc('#taskFinderText').fill(''); x.js('renderTaskFinder()')
+    x.select('#taskFinderCategory', 'Delivery')
+    x.select('#taskFinderSubCategory', 'Release')
+    x.select('#taskFinderStatus', 'Completed')
+    x.select('#taskFinderDateField', 'Due Date')
+    x.date('#taskFinderFrom', '2026-11-01')
+    x.date('#taskFinderTo', '2026-11-30')
+    x.ring('#taskFinderResults .taskResult[data-id="T-009"]')
+    x.close('#taskFinderDlg')
+
+
+@step('Filter today\'s tasks', 'On the dashboard, Filter today\'s tasks opens the same finder already limited to today\'s focus list.')
+def _(x): x.click('#btnFilterToday'); x.ring('#taskFinderScope')
+
+
+@step('Filter today\'s tasks', 'Pick a status, priority or any other filter to see just that slice of today. '
+      'Switch Show tasks back to All tasks whenever you need the whole tracker.')
+def _(x):
+    x.select('#taskFinderStatus', 'In Progress'); time.sleep(1); x.ring('#taskFinderResults')
+    x.close('#taskFinderDlg')
 
 
 @step('Today\'s tasks', 'Each card shows the task name, its current status, the task ID, priority, due date, progress, '
@@ -374,16 +428,21 @@ def _(x):
     x.click('#resetColsBtn', after=0.4); x.ring('#createWbBtn'); time.sleep(1.5); x.close('#createWbDlg')
 
 
-@step('Workbook setup', 'Refresh from Excel reloads everything after you edit the workbook yourself. When the workbook is open in desktop Excel, '
-      'the dashboard works on the live copy, so you can keep Excel open while you use it.')
-def _(x): x.click('#btnRefresh', after=1); x.ring('#stamp')
+@step('Workbook setup', 'Refresh from Excel is available at the top and bottom of the app. It reloads your tracker after workbook edits; '
+      'when Excel is open, the dashboard refreshes its live copy.')
+def _(x):
+    x.ring('#btnRefresh')
+    x.click('#btnRefreshBottom', after=1)
+    x.ring('#stamp')
 
 
 @step('That\'s it', 'That is the complete tour. Start the dashboard any time with Start Today Dashboard, or with the desktop shortcut. Happy planning!')
 def _(x):
     x.noring()
-    x.js('([t,l,s])=>__tut.card(t,l,s)', ['Happy planning!', ['Start: Start_Today_Dashboard.bat or the desktop shortcut',
-         'Docs: docs/README.md'], 'Today Work Dashboard · © 2026 Sushant Singh Pawar · Apache License 2.0'])
+    x.js('([t,l,s])=>__tut.card(t,l,s)', ['Happy planning!', ['ORQESTRA',
+         'Start: Start_Today_Dashboard.bat or the desktop shortcut', 'Docs: docs/README.md'],
+         'Orchestrate Your Work. Own Your Outcomes. · © 2026 Sushant Singh Pawar · Apache License 2.0'])
+    x.snap()
 
 
 # ----------------------------------------------------------------------------------------------- pipeline
@@ -422,8 +481,9 @@ def record(audio):
     timeline = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome', headless=True)
-        ctx = browser.new_context(viewport={'width': W, 'height': H}, locale='en-US', record_video_dir=str(WORK / 'video'),
-                                  record_video_size={'width': W, 'height': H})
+        options = {'viewport': {'width': W, 'height': H}, 'locale': 'en-US'}
+        if not SCREENS: options.update(record_video_dir=str(WORK / 'video'), record_video_size={'width': W, 'height': H})
+        ctx = browser.new_context(**options)
         ctx.add_init_script(OVERLAY_JS)
         try:
             page = ctx.new_page()
@@ -441,16 +501,19 @@ def record(audio):
         x = Demo(page); x.js('__tut.init()')
         for i, ((chapter, text, fn), (_, secs)) in enumerate(zip(STEPS, audio)):
             start = time.monotonic() - t0
-            x.caption(chapter, text)
+            x.caption(chapter, text); x.step = i
             print(f'[{start:6.1f}s] {chapter}: step {i + 1}/{len(STEPS)}', flush=True)
             time.sleep(0.4); fn(x)
             remaining = secs + 0.8 - (time.monotonic() - t0 - start)
             if remaining > 0: time.sleep(remaining)
             timeline.append((start, time.monotonic() - t0, chapter, text))
         time.sleep(1.5)
-        video = page.video.path()
+        video = page.video.path() if page.video else None
         ctx.close(); browser.close()
-    return Path(video), timeline
+    if SCREENS:
+        steps = [{'chapter': c, 'text': t} for c, t, _ in STEPS]
+        (SCREENS / 'screens.json').write_text(json.dumps({'viewport': [W, H], 'steps': steps, 'snaps': x.snaps}, indent=1), encoding='utf-8')
+    return (Path(video) if video else None), timeline
 
 
 def mix(audio, timeline, total):
@@ -482,9 +545,12 @@ def write_docs(timeline, duration):
     chapters, lines = [], []
     for start, _, chapter, text in timeline:
         if not chapters or chapters[-1][1] != chapter: chapters.append((start, chapter))
-    lines += ['# Today Work Dashboard - tutorial video', '',
+    lines += ['# ORQESTRA - tutorial video', '',
               f'**[{VIDEO.name}]({VIDEO.name})** - {int(duration // 60)} min {int(duration % 60)} s, narrated, with captions '
               f'(subtitles: [{VIDEO.with_suffix(".srt").name}]({VIDEO.with_suffix(".srt").name})).', '',
+              '[Interactive tutorial slides](ORQESTRA_Tutorial.pptx) accompany the video: 33 slides with a clickable contents page,',
+              'a lesson per feature (highlighted on the real screen, click-to-reveal steps), animated step-by-step flows and a slide',
+              'listing all 15 supported languages. Open it in PowerPoint and start the Slide Show.', '',
               'Recorded automatically on a demo workbook by `scripts/make_tutorial.py`; re-run it after changing the app.', '',
               '## Chapters', '', '| Time | Chapter |', '|---|---|']
     lines += [f'| {ts(s, ".")[3:8]} | {c} |' for s, c in chapters]
@@ -498,6 +564,14 @@ def write_docs(timeline, duration):
 
 def main():
     import imageio_ffmpeg
+    if SCREENS:
+        SCREENS.mkdir(parents=True, exist_ok=True)
+        server = start_server()
+        try: record([(None, 0.0)] * len(STEPS))
+        finally: server.terminate()
+        shutil.rmtree(WORK, ignore_errors=True)
+        print(f'Done: {len(list(SCREENS.glob("*.png")))} screenshots in {SCREENS}')
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     print('Generating narration...', flush=True)
     audio = narrate()

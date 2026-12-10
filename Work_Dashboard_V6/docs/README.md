@@ -1,9 +1,9 @@
-# Today Work Dashboard - documentation
+# ORQESTRA - documentation
 
 ## User guide
-- [Tutorial video](tutorial/README.md) - narrated 7.5-minute walkthrough of every feature, with chapters and transcript
+- [Tutorial video and slides](tutorial/README.md) - narrated walkthrough of every feature (chapters and transcript) and the interactive [ORQESTRA_Tutorial.pptx](tutorial/ORQESTRA_Tutorial.pptx)
 - [SETUP_README.txt](user-guide/SETUP_README.txt) - installation (Windows, macOS, Linux), shortcuts, troubleshooting
-- [QUICK_START.md](user-guide/QUICK_START.md) - using the dashboard: tasks, dependencies, planner, reports
+- [QUICK_START.md](user-guide/QUICK_START.md) - using ORQESTRA: task filters, dependencies, planner and reports
 
 ## Development
 - [ARCHITECTURE.md](development/ARCHITECTURE.md) - folder layout, module responsibilities, write safety, adding features

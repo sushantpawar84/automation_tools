@@ -35,7 +35,8 @@ if [ "$(uname)" = "Darwin" ]; then
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cat > "$APP/Contents/MacOS/launcher" <<EOF
 #!/usr/bin/env bash
-exec "$LAUNCHER"
+# Opens Terminal with the ORQESTRA startup checklist.
+open -a Terminal "$LAUNCHER"
 EOF
   chmod +x "$APP/Contents/MacOS/launcher"
   ICON_KEY=""
@@ -86,7 +87,7 @@ Comment=Plan and track today's work from your Excel task tracker
 Exec="$LAUNCHER"
 Path=$DIR
 Icon=$ICON
-Terminal=false
+Terminal=true
 Categories=Office;ProjectManagement;
 StartupNotify=false
 EOF

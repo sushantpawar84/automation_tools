@@ -1,6 +1,6 @@
 # Architecture
 
-Today Work Dashboard is a small local web app: a Python server (standard library + openpyxl, optional pywin32)
+ORQESTRA is a small local web app: a Python server (standard library + openpyxl, optional pywin32)
 reads and writes an Excel task tracker and serves a single-page dashboard to the browser on `http://127.0.0.1:8765`.
 
 ## Folder layout
@@ -8,8 +8,8 @@ reads and writes an Excel task tracker and serves a single-page dashboard to the
 ```
 Work_Dashboard_V6/
 ├── today_dashboard.py          Master entry point - starts dashboard.server.main()
-├── Start_Today_Dashboard.bat   Windows launcher (runs the prerequisite check, then today_dashboard.py)
-├── start_today_dashboard.sh    Linux / macOS launcher
+├── Start_Today_Dashboard.bat   Windows launcher: opens the startup checklist window (scripts/start_orqestra.ps1)
+├── start_today_dashboard.sh    Linux / macOS launcher: startup checklist in the terminal (Start_Today_Dashboard.command opens it from Finder)
 ├── requirements.txt          requirements-dev.txt adds the E2E test packages
 ├── pytest.ini
 ├── My_Task_Tracker_sample.xlsx Default workbook until the user selects one
@@ -17,10 +17,11 @@ Work_Dashboard_V6/
 ├── static/                     Web page served to the browser (the only folder the server exposes)
 │   ├── index.html
 │   ├── css/
+│   ├── img/                    orqestra-logo.svg (header logo and browser icon)
 │   ├── js/
 │   └── locales/                One <language>.json catalog per language (used by page AND server)
 ├── assets/                     App icons used by the desktop shortcuts
-├── scripts/                    check_prerequisites.py, desktop-shortcut scripts, run_e2e.ps1/.sh
+├── scripts/                    start_orqestra.ps1 (Windows startup window), check_prerequisites.py, desktop-shortcut scripts, run_e2e.ps1/.sh
 ├── tests/e2e/                  Automated UI tests (Sanity + Full regression), see TESTING.md
 ├── docs/                       user-guide/, development/, release-notes/
 ├── dashboard_config.json       Runtime: selected workbook/sheet/columns (created automatically, not in git)
@@ -37,7 +38,7 @@ Work_Dashboard_V6/
 | `state.py` | Today list / week plan in `today_state.json`, working-day helpers |
 | `utils.py` | Shared helpers: `blank`, `dt` (date parsing), `cell`, `id_str`, `fmt_day` |
 | `file_dialogs.py` | Native open/save dialogs (separate process, Tk is not thread-safe) |
-| `excel/access.py` | `use_book(fn, write=...)` - the single way to touch the workbook; prefers the live Excel copy, falls back to the file |
+| `excel/access.py` | `use_book(fn, write=...)` - the single way to touch the workbook; prefers the live Excel copy, falls back to the file; refuses to save while another spreadsheet app's lock file shows the workbook is open there |
 | `excel/com_backend.py` | Live Excel via COM: reads/writes the open workbook, retries while Excel is busy, records every change and rolls it back on failure |
 | `excel/xlsx_backend.py` | The `.xlsx` file via openpyxl; saved only when the whole operation succeeds |
 | `excel/errors.py` | `WorkbookLocked` and shared user-facing messages |
@@ -80,19 +81,22 @@ Plain HTML/CSS/JS, no build step. Scripts are classic (non-module) scripts loade
 | `js/add-existing.js` | Add existing task(s) dialog |
 | `js/planner.js` | Week planner |
 | `js/completed.js` | Completed / Closed / Cancelled tasks |
+| `js/task-finder.js` | Search and combine filters across all workbook tasks or today's list |
 | `js/reports.js` | Reports and owner workload (loads Chart.js) |
 | `js/reminders.js` | Browser reminders |
 | `js/app.js` | Start-up (must stay last) |
 
-CSS is split the same way (`base`, `layout`, `today`, `dialogs`, `add-existing`, `planner`, `dependencies`,
+CSS is split the same way (`base`, `layout`, `today`, `dialogs`, `task-finder`, `add-existing`, `planner`, `dependencies`,
 `reports`, `responsive`). Load order matters: `responsive.css` is last so its media queries win.
+The task API keeps `allTasks` as the open-task collection used by existing workflows and also returns `tasks`, containing
+all workbook tasks regardless of status, for the task finder.
 
 ## Multilingual support
 15 languages: English, Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Spanish, French, German, Italian, Dutch,
 Korean, Japanese and Chinese (Simplified). `static/locales/<code>.json` holds every UI string (`header.*`, `card.*`, ...)
 and every server message (`server.*`), with `{placeholders}`. The page sends its language in the `X-Dashboard-Lang`
 header; the server only accepts codes that have a catalog (anything else falls back to English). Missing keys fall back
-to English. Task data from Excel and the copyright footer are never translated.
+to English. Task data from Excel, the ORQESTRA brand and tagline, and the copyright attribution are never translated.
 
 ## Adding a feature
 1. Backend logic in a new or existing `dashboard/` module; expose it through an action in `server.py`.

@@ -10,11 +10,13 @@
 <meta name="author" content="Sushant Singh Pawar">
 <meta name="copyright" content="© 2026 Sushant Singh Pawar">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Today's Work</title>
+<title>ORQESTRA</title>
+<link rel="icon" type="image/svg+xml" href="img/orqestra-logo.svg">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/today.css">
 <link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/task-finder.css">
 <link rel="stylesheet" href="css/add-existing.css">
 <link rel="stylesheet" href="css/planner.css">
 <link rel="stylesheet" href="css/dependencies.css">
@@ -24,10 +26,17 @@
 <body>
 <div id="loader" class="loaderMask"><div class="spinner"></div><div id="loaderText" data-i18n="loader.loading">Loading tasks from Excel...</div></div>
 <header>
-  <div><h1 data-i18n="header.title">Today's Focus</h1><div data-i18n="header.subtitle">Recommended work from your Excel task tracker</div></div>
+  <div class="brandBlock">
+    <img class="brandMark" src="img/orqestra-logo.svg" alt="" width="54" height="54">
+    <div><h1 data-i18n="header.title">ORQESTRA</h1><div class="tagline" data-i18n="header.subtitle">Orchestrate Your Work. Own Your Outcomes.</div></div>
+  </div>
   <div class="headerTools">
+    <nav class="headerLinks" aria-label="ORQESTRA">
+      <button type="button" class="headerLink" id="btnFindTasks" onclick="openTaskFinder('all')" data-i18n="main.findTasks">Find tasks</button>
+      <button type="button" class="headerLink" id="btnRefresh" onclick="load(false)" data-i18n="side.refresh">Refresh from Excel</button>
+      <button type="button" class="headerLink" id="btnReminders" onclick="openReminders()">Enable reminders</button>
+    </nav>
     <label class="langPick"><span data-i18n="header.language">Language</span><select id="langSelect" onchange="setLanguage(this.value)"></select></label>
-    <button class="btn white" id="btnReminders" onclick="openReminders()">Enable reminders</button>
   </div>
 </header>
 
@@ -48,7 +57,6 @@
     <button class="btn blue" id="btnSelectFile" onclick="selectWorkbook()" data-i18n="side.selectFile">Select Excel file</button>
     <button class="btn green" id="btnCreateExcel" onclick="openCreateWb()" data-i18n="side.createExcel">Create new Excel</button>
     <button class="btn outline" id="btnColumnSettings" onclick="openSettings()" data-i18n="side.columnSettings">Column settings</button>
-    <button class="btn outline" id="btnRefresh" onclick="load(false)" data-i18n="side.refresh">Refresh from Excel</button>
     <button class="btn outline" id="btnCompleted" onclick="openCompletedTasks()" data-i18n="side.completed">Completed tasks</button>
     <button class="btn outline" id="btnReports" onclick="openReports()" data-i18n="side.reports">Reports</button>
   </aside>
@@ -60,13 +68,45 @@
       <button class="btn blue" id="btnAddExisting" onclick="openList()" data-i18n="main.addExisting">Add existing task(s)</button>
       <button class="btn green" id="btnCreateTask" onclick="openNew()" data-i18n="main.createTask">Create new task</button>
       <button class="btn violet" id="btnPlanWeek" onclick="openPlanner()" data-i18n="main.planWeek">Plan my week</button>
+      <button class="btn outline" id="btnFilterToday" onclick="openTaskFinder('today')" data-i18n="main.filterToday">Filter today's tasks</button>
       <span class="small" data-i18n="main.dragHint">Drag tasks to reorder by priority</span>
     </div>
     <div id="warn" class="toast"></div>
     <div id="today"></div>
   </main>
 </div>
-<footer class="credit">© 2026 Sushant Singh Pawar · Today Work Dashboard · Licensed under Apache 2.0</footer>
+<footer class="credit">
+  <div class="footerIdentity">© 2026 Sushant Singh Pawar · <span data-i18n="footer.brand">ORQESTRA</span> · <span data-i18n="footer.tagline">Orchestrate Your Work. Own Your Outcomes.</span> · Licensed under Apache 2.0</div>
+  <div class="footerActions"><button type="button" class="footerLink" id="btnRefreshBottom" onclick="load(false)" data-i18n="side.refresh">Refresh from Excel</button></div>
+</footer>
+
+<dialog id="taskFinderDlg" class="taskFinderDlg">
+  <div class="stickyTop">
+    <div class="head"><b data-i18n="taskFinder.title">Find tasks</b><button class="btn grey" onclick="taskFinderDlg.close()" data-i18n="common.close">Close</button></div>
+    <div class="finderFilters">
+      <label><span data-i18n="taskFinder.scope">Show tasks</span><select id="taskFinderScope" onchange="renderTaskFinder()">
+        <option value="all" data-i18n="taskFinder.allScope">All tasks</option>
+        <option value="today" data-i18n="taskFinder.todayScope">Today's focus</option>
+      </select></label>
+      <label class="finderSearch"><span data-i18n="taskFinder.search">Search all task details</span><input id="taskFinderText" type="search" oninput="renderTaskFinder()"></label>
+      <label><span data-i18n="field.Status">Status</span><select id="taskFinderStatus" onchange="renderTaskFinder()"></select></label>
+      <label><span data-i18n="field.Category">Category</span><select id="taskFinderCategory" onchange="updateTaskFinderSubcategories()"></select></label>
+      <label><span data-i18n="field.Sub-Category">Sub-Category</span><select id="taskFinderSubCategory" onchange="renderTaskFinder()"></select></label>
+      <label><span data-i18n="field.Priority">Priority</span><select id="taskFinderPriority" onchange="renderTaskFinder()"></select></label>
+      <label><span data-i18n="field.Owner">Owner</span><select id="taskFinderOwner" onchange="renderTaskFinder()"></select></label>
+      <label><span data-i18n="field.Source">Source</span><select id="taskFinderSource" onchange="renderTaskFinder()"></select></label>
+      <label><span data-i18n="taskFinder.dateType">Date field</span><select id="taskFinderDateField" onchange="renderTaskFinder()">
+        <option value="Due Date" data-i18n="field.Due Date">Due Date</option>
+        <option value="Start Date" data-i18n="field.Start Date">Start Date</option>
+        <option value="Last Updated" data-i18n="field.Last Updated">Last Updated</option>
+      </select></label>
+      <label><span data-i18n="taskFinder.fromDate">From</span><input id="taskFinderFrom" type="date" oninput="renderTaskFinder()"></label>
+      <label><span data-i18n="taskFinder.toDate">To</span><input id="taskFinderTo" type="date" oninput="renderTaskFinder()"></label>
+    </div>
+    <div class="finderSummary"><span id="taskFinderCount" aria-live="polite"></span><button class="btn grey" id="taskFinderClear" onclick="clearTaskFinder()" data-i18n="taskFinder.clear">Clear filters</button></div>
+  </div>
+  <div class="taskFinderResults" id="taskFinderResults"></div>
+</dialog>
 
 <dialog id="sheetDlg">
   <div class="head"><b data-i18n="sheet.title">Select task worksheet and columns</b><button class="btn grey" onclick="sheetDlg.close()" data-i18n="common.close">Close</button></div>
@@ -235,6 +275,7 @@
 <script src="js/completed.js"></script>
 <script src="js/reports.js"></script>
 <script src="js/reminders.js"></script>
+<script src="js/task-finder.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
