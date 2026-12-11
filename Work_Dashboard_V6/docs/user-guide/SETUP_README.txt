@@ -88,11 +88,33 @@ Contents
 -------------------------------------------------------------------------------
 3. INSTALLATION - WINDOWS 10 / 11
 -------------------------------------------------------------------------------
-  Step 1 - Install Python (skip if "python --version" shows 3.8+)
-     Easiest: skip this step - Start_Today_Dashboard.bat offers "Install Python (no admin)" (see Step 5).
-     Option A: https://www.python.org/downloads/ -> download the Windows installer and run it.
+  Recommended - the ORQESTRA package (Python included, nothing to install, no admin rights, no internet)
+     1. Unzip ORQESTRA_<version>_windows.zip anywhere you can write to (e.g. C:\Users\<you>\Apps - not
+        C:\Program Files) and double-click ORQESTRA\Start_Today_Dashboard.bat.
+     2. On the first start the window installs ORQESTRA's own Python 3.12 and its packages from the package's
+        runtime\ folder into Python\ next to Start_Today_Dashboard.bat (about 1 minute). It does not change your PATH.
+        If this fails, install an approved Python from Company Portal (Intune), or from python.org, and follow the
+        checklist for missing packages. Restart the launcher if the new Python is not detected.
+     3. Another folder for Python: press "Python folder..." in the startup window and choose a folder (an empty one, or
+        an "ORQESTRA Python" subfolder is created). ORQESTRA installs Python there, remembers the choice
+        in the app folder's launcher.json and offers to delete the old folder. Avoid OneDrive folders (slow,
+        and the files may be made online-only). Administrators can preset it with the ORQESTRA_PYTHON_DIR
+        environment variable.
+     4. A newer package with a newer runtime\ updates the installed Python automatically on its first start.
+     Building the package (maintainers, Windows, in the git checkout):
+         powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 [-Version 6.2]
+     It creates dist\ORQESTRA_<version>_windows.zip (about 56 MB): the application without tests and macOS / Linux files,
+     plus runtime\ (Python 3.12 embeddable for Intel/AMD and ARM Windows, pip, openpyxl, pywin32). runtime\ is reused
+     when present, otherwise downloaded (start_orqestra.ps1 -SavePackages). Share the ZIP inside the company only;
+     runtime\ and dist\ are not published to GitHub (.gitignore).
+
+  Manual installation from the source folder (without the package):
+  Step 1 - Install Python - or skip this step: the startup window offers "Install Python (no admin)" (see Step 5).
+     The launcher prefers its own Python in the app's Python\ folder and uses an external Python if its install fails.
+     Option A: Company Portal (Intune) -> search for Python and install the approved version; contact IT if unavailable.
+     Option B: https://www.python.org/downloads/ -> download the Windows installer and run it.
                On the first screen tick "Add python.exe to PATH". Keep "tcl/tk and IDLE" ticked (it is by default).
-     Option B: in PowerShell:   winget install -e --id Python.Python.3.12
+     Option C: in PowerShell:   winget install -e --id Python.Python.3.12
      Then close and reopen PowerShell / Command Prompt.
      Note: if typing "python" opens the Microsoft Store, either install from python.org as above, or turn off
            Settings -> Apps -> Advanced app settings -> App execution aliases -> python.exe / python3.exe.
@@ -112,11 +134,16 @@ Contents
 
   Step 5 - Start the dashboard
      Double-click Start_Today_Dashboard.bat. The ORQESTRA startup window opens and checks, one line each
-     (tick = passed, cross = failed): Windows 10+, 2 GB free disk space, a spreadsheet app, Python 3.8+, Python packages
-     (installed automatically), application files and port 8765.
-       - Python missing -> "Install Python (no admin)": downloads the Python embeddable zip from python.org into
-         %LOCALAPPDATA%\ORQESTRA\Python (set ORQESTRA_PYTHON_DIR for another folder), unzips it, installs pip and
-         the packages, adds the folder to your user PATH environment variable, then checks again. No admin rights.
+     (tick = passed, cross = failed): Windows 10+, 2 GB free disk space, a spreadsheet app, ORQESTRA Python (its own
+     Python in the app's Python\ folder or the folder chosen with "Python folder..."), its packages, application
+     files and port 8765.
+       - With runtime\ in the ORQESTRA folder (the release package) Python is installed from it automatically.
+       - Otherwise "Install Python (no admin)": downloads the Python embeddable zip from python.org into that folder,
+         unzips it, downloads pip and the packages through your Windows proxy settings (from your company's package
+         mirror if pip is configured with one - see section 8), installs them, then checks again. No admin rights.
+       - If installation fails, a message explains Company Portal (Intune) and python.org installation. Press Continue
+         after installation; if Python is not detected, restart the launcher. Install missing packages with the
+         command shown in the checklist. A company package mirror may be needed on restricted networks.
        - No spreadsheet app -> "Install MS Office" opens Software Center (company PCs) or office.com; "Get LibreOffice"
          opens the free LibreOffice download. Install one, then press Continue.
        - Low disk space -> "Free up disk space" opens Storage settings; free at least 2 GB, then press Continue.
@@ -150,8 +177,8 @@ Contents
      space, a spreadsheet app (Excel, LibreOffice, OpenOffice, Numbers or ONLYOFFICE), Python 3.8+, Python packages
      (installed automatically), application files and port 8765. For anything crossed, type the letter shown:
        - [P] Install Python (no admin): downloads Python 3.12.8 (python-build-standalone, the builds used by uv; about
-             70 MB) into ~/Library/Application Support/ORQESTRA/Python (set ORQESTRA_PYTHON_DIR for another folder),
-             installs the packages and adds it to your PATH in ~/.zprofile. Includes tkinter. No admin rights.
+             70 MB) into the app's Python folder (set ORQESTRA_PYTHON_DIR for another folder), and installs the
+             packages. The shipped Windows runtime cannot run on macOS. Includes tkinter. No admin rights.
        - [S] opens the LibreOffice download page (or install Excel / Numbers yourself).
        - [D] opens Storage settings; free at least 2 GB.
        - [C] checks again. While anything is still crossed ORQESTRA does NOT start: "Startup failed" is shown;
@@ -197,8 +224,8 @@ Contents
      the commands to fix each crossed item (D shows what uses your disk space, S how to install a spreadsheet app),
      you run them, then type C to check again. One exception, only when you choose it:
        - [P] Install Python (no admin): downloads Python 3.12.8 (python-build-standalone; about 70 MB) into
-             ~/.local/share/orqestra/python, installs the packages into it and adds it to your PATH in ~/.profile
-             (and ~/.bashrc). Includes tkinter. Works on x86_64 and ARM64 Linux with glibc (not Alpine/musl).
+             the app's Python folder and installs the packages into it. The shipped Windows runtime cannot run on Linux.
+             Includes tkinter. Works on x86_64 and ARM64 Linux with glibc (not Alpine/musl).
      While anything is still crossed ORQESTRA does NOT start ("Startup failed"; Q closes the launcher). When
      everything is ticked the server starts, "Application started" is shown and ORQESTRA opens in your default
      browser. Type S to stop the server, O to open the browser again, Q to close (asks whether to stop the server).
@@ -263,6 +290,24 @@ Contents
       Python is missing or not on PATH -> section 3/4/5, step 1. Reopen the terminal after installing.
   Launcher stops with a list of [MISSING] items
       Run the command shown next to each item, or "python scripts/check_prerequisites.py --install".
+  "Install Python (no admin)" fails with "No matching distribution found for pip" or "no package source could be reached"
+      The PC cannot download Python packages: company networks often block pypi.org (error 403) and offer their own
+      package mirror instead. ORQESTRA downloads the packages through the Windows proxy settings and tries, in order:
+      PIP_INDEX_URL, the index-url in %APPDATA%\pip\pip.ini or %ProgramData%\pip\pip.ini, the mirror saved in
+      orqestra_package_index.txt in the ORQESTRA folder, then pypi.org. Backup plans - on the same network, what works
+      on one PC works on the others:
+        0. Best: use the ORQESTRA release package (section 3, "Recommended") - Python and the packages are inside it.
+        1. Press "Set package mirror" in the startup window and enter the company's mirror. On a PC where ORQESTRA
+           works it is the index-url in %ProgramData%\pip\pip.ini (or the address in its orqestra_package_index.txt).
+           It is saved in orqestra_package_index.txt, so copies of the ORQESTRA folder use it too.
+        2. No internet needed at all: on a PC where ORQESTRA works, run
+               powershell -ExecutionPolicy Bypass -File .\scripts\start_orqestra.ps1 -SavePackages
+           It fills runtime\ (about 36 MB: Python and every package, for Intel/AMD and ARM Windows) and saves the
+           working mirror to orqestra_package_index.txt. Copy the ORQESTRA folder - or just those two - to the other
+           PC and start it; Python is then installed from runtime\ without downloading.
+      Both are company specific and are not published to GitHub (.gitignore). The full pip output is saved in
+      %TEMP%\ORQESTRA\python_install_<date>.log. Without the window:
+          powershell -ExecutionPolicy Bypass -File .\scripts\start_orqestra.ps1 -InstallPython
   Nothing happens / browser does not open
       Open http://127.0.0.1:8765 manually. Linux/macOS: check /tmp/today_dashboard.log.
   "port 8765 is in use"

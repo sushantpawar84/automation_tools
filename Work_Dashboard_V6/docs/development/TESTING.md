@@ -49,7 +49,7 @@ Set `E2E_KEEP=1` to keep the temporary folder (with `server.log`) for debugging.
 |---|---|
 | `test_app_shell.py` | page load, branded header and footer, control placement, counts, Refresh, missing workbook hint, HTML escaping, server exposes only `static/`, old URL redirect |
 | `test_task_finder.py` | all-status task search, combined filters and the Today-only view |
-| `test_launcher.py` | Windows startup checks (`start_orqestra.ps1 -Check`): every requirement reported, start blocked when a requirement fails; Windows file dialogs when Tk is missing; macOS / Linux launcher (`start_today_dashboard.sh`, run as Linux - on Windows through Git Bash): checks, refused start after Continue, start and Stop server |
+| `test_launcher.py` | Windows startup checks, isolated installation from `runtime\` into the unpacked app folder, unmanaged-folder protection, external Python fallback after failure, and Windows file dialogs without Tk; macOS / Linux launcher checks, install location, refused start, start and Stop server |
 | `test_today.py` | task cards, Completed, Change Status (+comment, closing statuses), Spill to tomorrow, Remove, drag-to-reorder, failed save leaves Excel unchanged, save refused while LibreOffice / OpenOffice has the workbook open |
 | `test_add_existing.py` | list contents, single add, multi-select add, search, Select all, Clear, error inside the dialog |
 | `test_create_task.py` | saving a task, required fields / Start > Due / past due date shown **inside the popup**, date-picker limits, dependencies, server-side list check, ID sequence, failed create adds no row, length limit |

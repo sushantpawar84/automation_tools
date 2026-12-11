@@ -21,7 +21,9 @@ Work_Dashboard_V6/
 │   ├── js/
 │   └── locales/                One <language>.json catalog per language (used by page AND server)
 ├── assets/                     App icons used by the desktop shortcuts
-├── scripts/                    start_orqestra.ps1 (Windows startup window), check_prerequisites.py, desktop-shortcut scripts, run_e2e.ps1/.sh
+├── scripts/                    start_orqestra.ps1 (Windows startup window), build_release.ps1 (Windows release ZIP), check_prerequisites.py, desktop-shortcut scripts, run_e2e.ps1/.sh
+├── runtime/                    Windows release package only (not in git): Python embeddable + wheels installed on first start
+├── dist/                       build_release.ps1 output: ORQESTRA_<version>_windows.zip (not in git)
 ├── tests/e2e/                  Automated UI tests (Sanity + Full regression), see TESTING.md
 ├── docs/                       user-guide/, development/, release-notes/
 ├── dashboard_config.json       Runtime: selected workbook/sheet/columns (created automatically, not in git)

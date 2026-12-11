@@ -12,8 +12,7 @@
 #   ./start_today_dashboard.sh           startup checklist (macOS: double-click Start_Today_Dashboard.command)
 #   ./start_today_dashboard.sh --check   checks only: one tab-separated line per requirement, exit 1 if any failed
 # Environment:
-#   ORQESTRA_PYTHON_DIR    folder for the no-admin Python (macOS default ~/Library/Application Support/ORQESTRA/Python,
-#                          Linux default ~/.local/share/orqestra/python)
+#   ORQESTRA_PYTHON_DIR    folder for the no-admin Python (default: Python in the application folder)
 #   ORQESTRA_MIN_FREE_GB   free disk space required (default 2)
 #   TODAY_DASHBOARD_PORT   port (default 8765);  TODAY_DASHBOARD_NO_BROWSER=1  do not open the browser
 #   ORQESTRA_OS, ORQESTRA_INTERACTIVE=1   testing only: pretend to be Darwin / Linux; show the menu without a terminal
@@ -29,9 +28,7 @@ MIN_FREE_GB="${ORQESTRA_MIN_FREE_GB:-2}"
 OPEN_BROWSER=1; [ "${TODAY_DASHBOARD_NO_BROWSER:-}" = 1 ] && OPEN_BROWSER=0
 PY_VERSION=3.12.8
 PY_BUILD=20241206   # python-build-standalone release (the Python builds used by uv)
-if [ "$OS" = Darwin ]; then PY_HOME_DEFAULT="$HOME/Library/Application Support/ORQESTRA/Python"
-else PY_HOME_DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/orqestra/python"; fi
-PY_HOME="${ORQESTRA_PYTHON_DIR:-$PY_HOME_DEFAULT}"
+PY_HOME="${ORQESTRA_PYTHON_DIR:-$APP/Python}"
 LOG_DIR="${TMPDIR:-/tmp}"; LOG_DIR="${LOG_DIR%/}/orqestra"
 CHECK_ONLY=0; [ "${1:-}" = --check ] && CHECK_ONLY=1
 INTERACTIVE=0
@@ -232,7 +229,7 @@ hint() {
           else echo "Choose D to see what uses the space, free at least $MIN_FREE_GB GB, then choose C."; fi ;;
     spreadsheet) if is_mac; then echo "Choose S to get LibreOffice (free) - or install Microsoft Excel - then choose C."
                  else echo "Choose S to see how to install LibreOffice or another spreadsheet app, install it, then choose C."; fi ;;
-    python) echo "Choose P: Python $PY_VERSION is installed into $PY_HOME and added to your PATH - no admin rights needed." ;;
+    python) echo "Choose P: Python $PY_VERSION is installed into $PY_HOME - no admin rights needed." ;;
     packages) if is_mac; then echo "Packages install automatically: check the internet connection and choose C - or choose P to use ORQESTRA's own Python."
               else echo "Install them with the commands below and choose C - or choose P to install ORQESTRA's own Python (no admin), which includes them."; fi ;;
     files) echo "Copy the complete ORQESTRA folder to a folder you own, then start it again." ;;
@@ -270,18 +267,6 @@ free_space() {
   fi
 }
 
-add_to_profiles() {  # add_to_profiles FOLDER - puts FOLDER on the PATH of new terminals
-  local line="export PATH=\"$1:\$PATH\"  # added by ORQESTRA" profile
-  local profiles
-  if is_mac; then profiles=("$HOME/.zprofile" "$HOME/.bash_profile"); else profiles=("$HOME/.profile" "$HOME/.bashrc"); fi
-  for profile in "${profiles[@]}"; do
-    # The first file is the default shell's profile and is created when missing; the second only when it exists.
-    [ "$profile" = "${profiles[0]}" ] || [ -e "$profile" ] || continue
-    grep -qF "$1" "$profile" 2>/dev/null && continue
-    printf '\n%s\n' "$line" >> "$profile"
-  done
-}
-
 py_install() {
   local arch plat file url tmp
   case "$(uname -m)" in
@@ -304,12 +289,20 @@ py_install() {
   [ $? = 0 ] && [ -s "$tmp/$file" ] || { INSTALL_ERROR="download failed: $url"; rm -rf "$tmp"; return 1; }
   echo "  2/4 Unpacking into $PY_HOME"
   if [ -e "$PY_HOME" ]; then
-    if [ -x "$PY_HOME/bin/python3" ] || [ -z "$(ls -A "$PY_HOME" 2>/dev/null)" ]; then rm -rf "$PY_HOME"
-    else INSTALL_ERROR="$PY_HOME is not empty - choose an empty folder with ORQESTRA_PYTHON_DIR"; rm -rf "$tmp"; return 1; fi
+    local resolved; resolved="$(cd "$PY_HOME" 2>/dev/null && pwd -P)" || {
+      INSTALL_ERROR="cannot access $PY_HOME"; rm -rf "$tmp"; return 1
+    }
+    [ "$resolved" != / ] || { INSTALL_ERROR="cannot replace the filesystem root"; rm -rf "$tmp"; return 1; }
+    case "$APP/" in "$resolved/"*) INSTALL_ERROR="cannot replace the application folder or its parent"; rm -rf "$tmp"; return 1 ;; esac
+    if [ -f "$PY_HOME/orqestra_runtime.txt" ] || [ -z "$(ls -A "$PY_HOME" 2>/dev/null)" ]; then rm -rf "$PY_HOME"
+    else INSTALL_ERROR="$PY_HOME is not empty and is not an ORQESTRA-managed Python folder"; rm -rf "$tmp"; return 1; fi
   fi
   if ! tar -xzf "$tmp/$file" -C "$tmp" || ! mkdir -p "$(dirname "$PY_HOME")" || ! mv "$tmp/python" "$PY_HOME"; then
     INSTALL_ERROR="the download could not be unpacked into $PY_HOME"; rm -rf "$tmp"; return 1
   fi
+  printf '%s\n' 'ORQESTRA managed Python' > "$PY_HOME/orqestra_runtime.txt" || {
+    INSTALL_ERROR="could not mark $PY_HOME as ORQESTRA-managed"; rm -rf "$tmp"; return 1
+  }
   rm -rf "$tmp"
   is_mac && xattr -dr com.apple.quarantine "$PY_HOME" 2>/dev/null
   local py="$PY_HOME/bin/python3"
@@ -318,8 +311,7 @@ py_install() {
   if ! "$py" -m pip install --disable-pip-version-check --no-warn-script-location -q -r requirements.txt; then
     INSTALL_ERROR="the Python packages could not be installed"; return 1
   fi
-  echo "  4/4 Adding $PY_HOME/bin to your PATH"
-  add_to_profiles "$PY_HOME/bin"
+  echo "  4/4 Python is ready in $PY_HOME"
   export PATH="$PY_HOME/bin:$PATH"
 }
 
@@ -329,7 +321,6 @@ install_python() {
   echo "  the Python builds used by uv) and set it up WITHOUT admin rights:"
   echo "    1. Unpack it into $PY_HOME"
   echo "    2. Install the Python packages ORQESTRA needs"
-  echo "    3. Add $PY_HOME/bin to your PATH (shell profile)"
   if [ "$(ask "  Continue? [y/N] ")" != y ]; then echo "  Python was not installed."; return 1; fi
   echo
   if ! py_install; then

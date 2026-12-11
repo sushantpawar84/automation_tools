@@ -8,7 +8,11 @@
    `./start_today_dashboard.sh` (macOS / Linux). The ORQESTRA startup checklist checks the system, 2 GB of free
    disk space, a spreadsheet app (Excel, LibreOffice, OpenOffice, Numbers ...), Python and its packages, ticks each
    requirement that passes and crosses each that fails:
-   - **Install Python (no admin)** (`P` in the terminal) installs Python into your user folder and adds it to PATH.
+   - Windows: the release package installs Python from `runtime\` into the app's `Python\` folder automatically,
+     without downloads or admin rights. **Python folder...** selects another folder. If installation fails, install
+     Python using Company Portal (Intune) or python.org, then follow the checklist to install missing packages.
+   - **Install Python (no admin)** (`P` in the terminal) installs Python into the app's `Python` folder. macOS and
+     Linux download their compatible Python build; the shipped Windows runtime cannot run on those systems.
    - **Install MS Office** / **Get LibreOffice** / **Free up disk space** (`S` / `D`) help with the rest; fix the item,
      then press **Continue** (`C`). On Linux the launcher only shows the commands to run.
    - ORQESTRA starts only when everything is ticked; it then opens in your browser. Use **Stop server** (`S`) to stop it.

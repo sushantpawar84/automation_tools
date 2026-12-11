@@ -8,11 +8,15 @@ Created by **Sushant Singh Pawar** - licensed under the [Apache License 2.0](../
 
 ## Start
 - Windows: double-click `Start_Today_Dashboard.bat`. A startup window checks every requirement (Windows 10+, 2 GB free
-  disk space, a spreadsheet app, Python 3.8+ and its packages), offers a fix for anything missing - including a Python
-  install that needs no admin rights - starts ORQESTRA, opens it in your browser and has a **Stop server** button.
+  disk space, a spreadsheet app, ORQESTRA's own Python and its packages), offers a fix for anything missing, starts
+  ORQESTRA, opens it in your browser and has a **Stop server** button. Its Python is installed in the app's `Python\`
+  folder (changeable with **Python folder...**).
+  The release package from `scripts\build_release.ps1` ships that Python and its packages in `runtime\`, so the first
+  start installs it without downloads or admin rights; without `runtime\`, **Install Python (no admin)** downloads it.
+  If installation fails, the launcher explains how to install Python using Company Portal (Intune) or python.org.
 - macOS: double-click `Start_Today_Dashboard.command` (or run `./start_today_dashboard.sh`); Linux: run
   `./start_today_dashboard.sh`. The same checklist appears in the terminal, with letters for the fixes (Python without
-  admin rights on both; on Linux everything else is only checked, with the commands to fix it).
+  admin rights on both, in the app's `Python` folder; on Linux everything else is only checked).
 - Any OS: `python today_dashboard.py`
 
 Works with any desktop spreadsheet app: Microsoft Excel, LibreOffice, Apache OpenOffice, Numbers, ONLYOFFICE, Gnumeric or
