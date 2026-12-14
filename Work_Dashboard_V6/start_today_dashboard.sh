@@ -1,18 +1,11 @@
 #!/usr/bin/env bash
 # ORQESTRA launcher (macOS / Linux) - startup checklist in the terminal
 # Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
-#
-# Every requirement is listed with a tick (passed) or a cross (failed). ORQESTRA starts only when everything passed;
-# it then opens in the default browser and can be stopped from this terminal.
-#   macOS : missing Python can be installed without admin rights; Python packages are installed automatically.
-#   Linux : requirements are only checked - the commands to fix them are shown and you confirm with C.
-#           A Python install that needs no admin rights is offered too (only when you choose it).
-# Any desktop spreadsheet app works: Microsoft Excel, LibreOffice, Apache OpenOffice, Numbers, ONLYOFFICE, Gnumeric, WPS.
+# Checks every requirement and starts ORQESTRA only when everything is ready. Users install Python beforehand.
 #
 #   ./start_today_dashboard.sh           startup checklist (macOS: double-click Start_Today_Dashboard.command)
 #   ./start_today_dashboard.sh --check   checks only: one tab-separated line per requirement, exit 1 if any failed
 # Environment:
-#   ORQESTRA_PYTHON_DIR    folder for the no-admin Python (default: Python in the application folder)
 #   ORQESTRA_MIN_FREE_GB   free disk space required (default 2)
 #   TODAY_DASHBOARD_PORT   port (default 8765);  TODAY_DASHBOARD_NO_BROWSER=1  do not open the browser
 #   ORQESTRA_OS, ORQESTRA_INTERACTIVE=1   testing only: pretend to be Darwin / Linux; show the menu without a terminal
@@ -26,9 +19,6 @@ PORT="${TODAY_DASHBOARD_PORT:-8765}"
 URL="http://127.0.0.1:$PORT"
 MIN_FREE_GB="${ORQESTRA_MIN_FREE_GB:-2}"
 OPEN_BROWSER=1; [ "${TODAY_DASHBOARD_NO_BROWSER:-}" = 1 ] && OPEN_BROWSER=0
-PY_VERSION=3.12.8
-PY_BUILD=20241206   # python-build-standalone release (the Python builds used by uv)
-PY_HOME="${ORQESTRA_PYTHON_DIR:-$APP/Python}"
 LOG_DIR="${TMPDIR:-/tmp}"; LOG_DIR="${LOG_DIR%/}/orqestra"
 CHECK_ONLY=0; [ "${1:-}" = --check ] && CHECK_ONLY=1
 INTERACTIVE=0
@@ -40,19 +30,19 @@ else
 fi
 TICK='✔'; CROSS='✘'
 
-PY=""; SERVER_PID=""; ALREADY=0; ATTEMPTED=0; PACKAGE_REPORT=""; LOG=""; SHEETS=""; INSTALL_ERROR=""
+PY=""; SERVER_PID=""; ALREADY=0; ATTEMPTED=0; PACKAGE_REPORT=""; LOG=""
 IDS=(); NAMES=(); OKS=(); DETAILS=(); FIXES=()
 
 have() { command -v "$1" >/dev/null 2>&1; }
 is_mac() { [ "$OS" = Darwin ]; }
 
-ask() {  # prints the answer in lower case; end of input counts as Q
+ask() {
   local answer
   if ! read -r -p "$1" answer; then answer=q; fi
   printf '%s' "$answer" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]'
 }
 
-notify() {  # message window when started without a terminal (app icon / Dock), always echoed as well
+notify() {
   echo "$1"
   if is_mac; then osascript -e "display alert \"ORQESTRA\" message \"$1\"" >/dev/null 2>&1
   elif have zenity; then zenity --error --title="ORQESTRA" --text="$1" 2>/dev/null
@@ -65,7 +55,7 @@ open_url() {
   else echo "  Open $1 in your browser."; fi
 }
 
-http_get() {  # http_get URL [seconds]
+http_get() {
   if have curl; then curl -fsS --max-time "${2:-3}" "$1" 2>/dev/null
   elif have wget; then wget -qO- -T "${2:-3}" "$1" 2>/dev/null
   else return 1; fi
@@ -79,7 +69,7 @@ port_pid() {
   fi
 }
 
-record() {  # record ID NAME OK DETAIL [FIX]
+record() {
   IDS+=("$1"); NAMES+=("$2"); OKS+=("$3"); DETAILS+=("$4"); FIXES+=("${5:-}")
   if [ $CHECK_ONLY = 1 ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$3" "$2" "$4" "${5:-}"; return; fi
   if [ "$3" = 1 ]; then printf '  %s[%s]%s %-26s %s%s%s\n' "$GREEN" "$TICK" "$RESET" "$2" "$DIM" "$4" "$RESET"
@@ -98,7 +88,7 @@ has_fix() {
   return 1
 }
 
-# ---------------------------------------------------------------------------------------------------------- checks
+# ---------------------------------------- checks
 check_os() {
   case "$OS" in
     Darwin)
@@ -125,7 +115,7 @@ check_disk() {
   if awk -v k="$kb" -v m="$MIN_FREE_GB" 'BEGIN {exit !(k >= m * 1048576)}'; then
     record disk "$name" 1 "$gb GB free on $mount"
   else
-    record disk "$name" 0 "$gb GB free on $mount - at least $MIN_FREE_GB GB needed" space
+    record disk "$name" 0 "$gb GB free on $mount - at least $MIN_FREE_GB GB needed" disk
   fi
 }
 
@@ -161,12 +151,11 @@ check_spreadsheet() {
 check_python() {
   PY=""
   local candidate path out version exe too_old=""
-  for candidate in "$APP/.venv/bin/python" "$PY_HOME/bin/python3" python3 python; do
+  for candidate in "$APP/.venv/bin/python" python3 python; do
     case "$candidate" in
       */*) [ -x "$candidate" ] || continue; path="$candidate" ;;
       *) have "$candidate" || continue; path="$(command -v "$candidate")" ;;
     esac
-    # On macOS /usr/bin/python3 is only a stub until the Command Line Tools exist; running it opens an installer.
     if is_mac && [ "$path" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then continue; fi
     out="$("$path" -c 'import sys;print(sys.version.split()[0]);print(sys.executable);sys.exit(sys.version_info<(3,8))' 2>/dev/null)"
     local code=$?
@@ -180,14 +169,10 @@ check_python() {
   else record python "Python 3.8 or newer" 0 "not installed" python; fi
 }
 
-own_python() { case "$PY" in "$PY_HOME"/*) return 0 ;; esac; return 1; }
-
 check_packages() {
-  local name="Python packages" install="" out code missing
+  local name="Python packages"
   if [ -z "$PY" ]; then record packages "$name" 0 "waiting for Python"; return; fi
-  # macOS installs missing packages automatically; on Linux only into ORQESTRA's own Python.
-  if [ $CHECK_ONLY = 0 ] && { is_mac || own_python; }; then install=--install; fi
-  out="$("$PY" scripts/check_prerequisites.py $install 2>&1)"; code=$?
+  out="$("$PY" scripts/check_prerequisites.py 2>&1)"; code=$?
   if [ $code = 0 ]; then record packages "$name" 1 "openpyxl and file dialogs ready"; return; fi
   PACKAGE_REPORT="$out"
   missing="$(printf '%s\n' "$out" | sed -n 's/^\[MISSING\] *//p' | sed 's/ - .*//' | tr '\n' ',' | sed 's/,$//; s/,/, /g')"
@@ -221,17 +206,16 @@ run_checks() {
   check_os; check_disk; check_spreadsheet; check_python; check_packages; check_files; check_port
 }
 
-# ---------------------------------------------------------------------------------------------------------- fixes
+# ---------------------------------------- fixes
 hint() {
   case "$1" in
     os) echo "ORQESTRA needs macOS 10.15 (Catalina) or later." ;;
-    disk) if is_mac; then echo "Choose D to open Storage settings, free at least $MIN_FREE_GB GB, then choose C."
-          else echo "Choose D to see what uses the space, free at least $MIN_FREE_GB GB, then choose C."; fi ;;
-    spreadsheet) if is_mac; then echo "Choose S to get LibreOffice (free) - or install Microsoft Excel - then choose C."
-                 else echo "Choose S to see how to install LibreOffice or another spreadsheet app, install it, then choose C."; fi ;;
-    python) echo "Choose P: Python $PY_VERSION is installed into $PY_HOME - no admin rights needed." ;;
-    packages) if is_mac; then echo "Packages install automatically: check the internet connection and choose C - or choose P to use ORQESTRA's own Python."
-              else echo "Install them with the commands below and choose C - or choose P to install ORQESTRA's own Python (no admin), which includes them."; fi ;;
+    disk) if is_mac; then echo "Open Storage settings, free at least $MIN_FREE_GB GB, then choose C."
+          else echo "Free at least $MIN_FREE_GB GB, then choose C."; fi ;;
+    spreadsheet) if is_mac; then echo "Install LibreOffice (free), Microsoft Excel, or Numbers, then choose C."
+                 else echo "Install a spreadsheet app - see the guide below - then choose C."; fi ;;
+    python) echo "Install Python 3.8+ from https://www.python.org/downloads or your package manager, then choose C." ;;
+    packages) echo "Run:  python -m pip install -r requirements.txt  then choose C." ;;
     files) echo "Copy the complete ORQESTRA folder to a folder you own, then start it again." ;;
     port) echo "Close the program that uses port $PORT, then choose C." ;;
   esac
@@ -240,16 +224,16 @@ hint() {
 get_spreadsheet() {
   if is_mac; then
     open "https://www.libreoffice.org/download/download-libreoffice/" >/dev/null 2>&1
-    echo "  The LibreOffice download page is open in your browser. Install LibreOffice (free) - or Microsoft Excel"
-    echo "  from office.com, or Numbers from the App Store - then choose C."
+    echo "  The LibreOffice download page is open in your browser. Install LibreOffice (free), Microsoft Excel,"
+    echo "  or Numbers, then choose C."
   else
-    echo "  Install one spreadsheet app, then choose C. For example:"
+    echo "  Install a spreadsheet app:"
     echo "    Ubuntu / Debian / Mint : sudo apt install libreoffice-calc"
     echo "    Fedora / RHEL          : sudo dnf install libreoffice-calc"
     echo "    openSUSE               : sudo zypper install libreoffice-calc"
     echo "    Arch / Manjaro         : sudo pacman -S libreoffice-fresh"
     echo "    No admin rights        : flatpak install --user flathub org.libreoffice.LibreOffice"
-    echo "  Apache OpenOffice, ONLYOFFICE, Gnumeric and WPS Office work too."
+    echo "  Then choose C."
   fi
 }
 
@@ -267,80 +251,12 @@ free_space() {
   fi
 }
 
-py_install() {
-  local arch plat file url tmp
-  case "$(uname -m)" in
-    x86_64|amd64) arch=x86_64 ;;
-    arm64|aarch64) arch=aarch64 ;;
-    *) INSTALL_ERROR="no portable Python for this processor ($(uname -m))"; return 1 ;;
-  esac
-  if is_mac; then plat=apple-darwin
-  else
-    if ldd --version 2>&1 | grep -qi musl; then INSTALL_ERROR="this Linux uses musl (e.g. Alpine) - install Python with your package manager"; return 1; fi
-    plat=unknown-linux-gnu
-  fi
-  file="cpython-$PY_VERSION+$PY_BUILD-$arch-$plat-install_only.tar.gz"
-  url="https://github.com/astral-sh/python-build-standalone/releases/download/$PY_BUILD/$file"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/orqestra-python.XXXXXX")" || { INSTALL_ERROR="could not create a temporary folder"; return 1; }
-  echo "  1/4 Downloading $file"
-  if have curl; then curl -fL --progress-bar -o "$tmp/$file" "$url"
-  elif have wget; then wget -q --show-progress -O "$tmp/$file" "$url"
-  else INSTALL_ERROR="neither curl nor wget is installed"; rm -rf "$tmp"; return 1; fi
-  [ $? = 0 ] && [ -s "$tmp/$file" ] || { INSTALL_ERROR="download failed: $url"; rm -rf "$tmp"; return 1; }
-  echo "  2/4 Unpacking into $PY_HOME"
-  if [ -e "$PY_HOME" ]; then
-    local resolved; resolved="$(cd "$PY_HOME" 2>/dev/null && pwd -P)" || {
-      INSTALL_ERROR="cannot access $PY_HOME"; rm -rf "$tmp"; return 1
-    }
-    [ "$resolved" != / ] || { INSTALL_ERROR="cannot replace the filesystem root"; rm -rf "$tmp"; return 1; }
-    case "$APP/" in "$resolved/"*) INSTALL_ERROR="cannot replace the application folder or its parent"; rm -rf "$tmp"; return 1 ;; esac
-    if [ -f "$PY_HOME/orqestra_runtime.txt" ] || [ -z "$(ls -A "$PY_HOME" 2>/dev/null)" ]; then rm -rf "$PY_HOME"
-    else INSTALL_ERROR="$PY_HOME is not empty and is not an ORQESTRA-managed Python folder"; rm -rf "$tmp"; return 1; fi
-  fi
-  if ! tar -xzf "$tmp/$file" -C "$tmp" || ! mkdir -p "$(dirname "$PY_HOME")" || ! mv "$tmp/python" "$PY_HOME"; then
-    INSTALL_ERROR="the download could not be unpacked into $PY_HOME"; rm -rf "$tmp"; return 1
-  fi
-  printf '%s\n' 'ORQESTRA managed Python' > "$PY_HOME/orqestra_runtime.txt" || {
-    INSTALL_ERROR="could not mark $PY_HOME as ORQESTRA-managed"; rm -rf "$tmp"; return 1
-  }
-  rm -rf "$tmp"
-  is_mac && xattr -dr com.apple.quarantine "$PY_HOME" 2>/dev/null
-  local py="$PY_HOME/bin/python3"
-  echo "  3/4 Installing the Python packages"
-  "$py" -m pip --version >/dev/null 2>&1 || "$py" -m ensurepip --upgrade >/dev/null 2>&1
-  if ! "$py" -m pip install --disable-pip-version-check --no-warn-script-location -q -r requirements.txt; then
-    INSTALL_ERROR="the Python packages could not be installed"; return 1
-  fi
-  echo "  4/4 Python is ready in $PY_HOME"
-  export PATH="$PY_HOME/bin:$PATH"
-}
-
-install_python() {
-  echo
-  echo "  ORQESTRA will download Python $PY_VERSION (about 70 MB) from GitHub (python-build-standalone,"
-  echo "  the Python builds used by uv) and set it up WITHOUT admin rights:"
-  echo "    1. Unpack it into $PY_HOME"
-  echo "    2. Install the Python packages ORQESTRA needs"
-  if [ "$(ask "  Continue? [y/N] ")" != y ]; then echo "  Python was not installed."; return 1; fi
-  echo
-  if ! py_install; then
-    printf '  %s[%s]%s %s\n' "$RED" "$CROSS" "$RESET" "$INSTALL_ERROR"
-    echo "  Python could not be installed automatically. Check the internet connection or proxy, or install Python 3.8+"
-    if is_mac; then echo "  from https://www.python.org/downloads/macos/ (or: brew install python python-tk), then choose C."
-    else echo "  with your package manager (e.g. sudo apt install python3 python3-pip python3-tk), then choose C."; fi
-    return 1
-  fi
-  printf '  %s[%s]%s Python %s is ready - checking again...\n' "$GREEN" "$TICK" "$RESET" "$PY_VERSION"
-  sleep 1
-}
-
-# ---------------------------------------------------------------------------------------------------------- server
+# ---------------------------------------- server
 start_server() {
   mkdir -p "$LOG_DIR"
   find "$LOG_DIR" -name 'server_*.log' -mtime +7 -exec rm -f {} + 2>/dev/null
   LOG="$LOG_DIR/server_$(date +%Y%m%d_%H%M%S).log"
   echo "  Starting ORQESTRA..."
-  # nohup: ORQESTRA keeps running if this terminal is closed; this script opens the browser once the server answers.
   TODAY_DASHBOARD_NO_BROWSER=1 nohup "$PY" today_dashboard.py > "$LOG" 2>&1 &
   SERVER_PID=$!
   local i
@@ -374,13 +290,13 @@ stop_server() {
   printf '  %s[%s]%s ORQESTRA server stopped\n' "$GREEN" "$TICK" "$RESET"
 }
 
-# ---------------------------------------------------------------------------------------------------------- menus
+# ---------------------------------------- menus
 banner() {
   printf '\n  %sORQESTRA%s  %sOrchestrate Your Work. Own Your Outcomes.%s\n' "$BOLD" "$RESET" "$GOLD" "$RESET"
   printf '  %sStartup checklist  -  %s%s\n\n' "$DIM" "$APP" "$RESET"
 }
 
-fail_menu() {  # returns to check again; exits on Q
+fail_menu() {
   local i
   echo
   for ((i = 0; i < ${#IDS[@]}; i++)); do
@@ -397,21 +313,19 @@ fail_menu() {  # returns to check again; exits on Q
   ATTEMPTED=1
   while true; do
     echo
-    if has_fix python || has_fix packages; then echo "   [P] Install Python $PY_VERSION (no admin rights needed)"; fi
     if has_fix spreadsheet; then
       if is_mac; then echo "   [S] Install a spreadsheet app (LibreOffice is free; Excel and Numbers work too)"
       else echo "   [S] Show how to install a spreadsheet app"; fi
     fi
-    if has_fix space; then
+    if has_fix disk; then
       if is_mac; then echo "   [D] Free up disk space (opens Storage settings)"
       else echo "   [D] Free up disk space (shows what uses the space)"; fi
     fi
     echo "   [C] Continue - check again"
     echo "   [Q] Close"
     case "$(ask "  Choose: ")" in
-      p) if has_fix python || has_fix packages; then install_python && return; fi ;;
       s) has_fix spreadsheet && get_spreadsheet ;;
-      d) has_fix space && free_space ;;
+      d) has_fix disk && free_space ;;
       c) return ;;
       q) echo "  ORQESTRA was not started."; exit 1 ;;
       *) echo "  Please choose one of the letters shown." ;;
@@ -431,7 +345,7 @@ close_prompt() {
   esac
 }
 
-running_menu() {  # returns after Stop server + Start again; exits on Close
+running_menu() {
   local browser=""; [ $OPEN_BROWSER = 1 ] && browser=" and is open in your default browser"
   printf '\n  %s%sApplication started.%s ORQESTRA is running at %s%s.\n' "$GREEN" "$BOLD" "$RESET" "$URL" "$browser"
   trap 'echo; stop_server; exit 0' INT
@@ -474,14 +388,14 @@ server_failed_menu() {
   done
 }
 
-# ---------------------------------------------------------------------------------------------------------- main
+# ---------------------------------------- main
 if [ $CHECK_ONLY = 1 ]; then
   run_checks
   [ -z "$(failed_list)" ]
   exit $?
 fi
 
-if [ $INTERACTIVE = 0 ]; then  # started from an icon without a terminal: no questions possible
+if [ $INTERACTIVE = 0 ]; then
   banner; run_checks
   if [ -n "$(failed_list)" ]; then
     notify "Startup failed. Missing: $(failed_list). Open a terminal and run ./start_today_dashboard.sh in $APP to fix them."
