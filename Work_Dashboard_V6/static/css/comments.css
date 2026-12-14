@@ -161,20 +161,22 @@
 
 /* Meta section comments link (inline in Dashboard, Completed, Finder) */
 .metaCommentsLink {
-  background: none;
+  background: #e6ecf1;
   border: none;
-  padding: 0 0 0 8px;
+  padding: 4px 9px;
   margin-left: 8px;
-  color: var(--blue);
+  color: var(--navy);
   cursor: pointer;
-  text-decoration: underline;
-  font-size: inherit;
+  font-size: 12px;
   font-family: inherit;
   white-space: nowrap;
+  border-radius: 2px;
+  transition: background 0.2s, color 0.2s;
 }
 
 .metaCommentsLink:hover {
-  color: var(--navy);
+  background: #d9e3ec;
+  color: var(--blue);
   text-decoration: none;
 }
 
