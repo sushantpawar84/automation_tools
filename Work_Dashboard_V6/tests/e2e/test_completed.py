@@ -22,6 +22,11 @@ def test_lists_every_closed_task_with_details(app):
 
 def test_newly_completed_task_appears(app):
     app.card('T-002').locator('[data-act="complete"]').click()
+    dlg = app.page.locator('#completeDlg')
+    from playwright.sync_api import expect
+    expect(dlg).to_be_visible()
+    # Save without adding a comment
+    dlg.locator('button[type=submit]').click()
     expect(app.card('T-002')).to_have_count(0)
     app.page.locator('#btnCompleted').click()
     expect(app.page.locator('#completedList .card[data-id="T-002"]')).to_contain_text('Review pull requests')

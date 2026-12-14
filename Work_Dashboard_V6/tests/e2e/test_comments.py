@@ -71,7 +71,7 @@ def test_view_comments_dialog_opens(app):
 def test_view_comments_shows_no_comments_message(app):
     # T-001 may not have comments, so check the message
     card = app.card('T-001')
-    card.locator('[data-act="comments"]').click()
+    card.locator('.meta .metaCommentsLink').click()
     dlg = app.page.locator('#commentsDlg')
     # Either shows comments or no comments message
     hasComments = dlg.locator('.commentEntry').count() > 0

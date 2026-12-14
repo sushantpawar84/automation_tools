@@ -109,6 +109,13 @@ def test_failed_save_shows_error_and_changes_nothing(app):
     before = app.excel()['T-002']
     app.lock_workbook()
     app.card('T-002').locator('[data-act="complete"]').click()
+    dlg = app.page.locator('#completeDlg')
+    from playwright.sync_api import expect
+    expect(dlg).to_be_visible()
+    # Save without adding a comment
+    dlg.locator('button[type=submit]').click()
+    # Wait for dialog to close and error to appear
+    expect(dlg).not_to_be_visible()
     err = app.page.locator('#err')
     expect(err).to_be_visible()
     expect(err).to_contain_text('Nothing was saved to Excel')
@@ -123,6 +130,13 @@ def test_save_is_refused_while_another_spreadsheet_app_has_the_workbook_open(app
     lock.write_text('ORQESTRA test,host,user,10.12.2026 22:00,file:///', encoding='utf-8')
     try:
         app.card('T-002').locator('[data-act="complete"]').click()
+        dlg = app.page.locator('#completeDlg')
+        from playwright.sync_api import expect
+        expect(dlg).to_be_visible()
+        # Save without adding a comment
+        dlg.locator('button[type=submit]').click()
+        # Wait for dialog to close and error to appear
+        expect(dlg).not_to_be_visible()
         err = app.page.locator('#err')
         expect(err).to_contain_text('The workbook is open in LibreOffice / OpenOffice')
         expect(err).to_contain_text(lock.name)
@@ -131,4 +145,9 @@ def test_save_is_refused_while_another_spreadsheet_app_has_the_workbook_open(app
     finally:
         lock.unlink()
     app.card('T-002').locator('[data-act="complete"]').click()
+    dlg = app.page.locator('#completeDlg')
+    from playwright.sync_api import expect
+    expect(dlg).to_be_visible()
+    # Save without adding a comment
+    dlg.locator('button[type=submit]').click()
     expect(app.card('T-002')).to_have_count(0)
