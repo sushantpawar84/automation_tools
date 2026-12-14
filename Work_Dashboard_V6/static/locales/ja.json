@@ -260,5 +260,17 @@
   "taskFinder.toDate": "終了日",
   "taskFinder.clear": "フィルターをクリア",
   "taskFinder.count": "このビューの{total}件中{n}件を表示",
-  "taskFinder.none": "条件に一致するタスクはありません。"
+  "taskFinder.none": "条件に一致するタスクはありません。",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

@@ -260,5 +260,17 @@
   "taskFinder.toDate": "पर्यंत",
   "taskFinder.clear": "फिल्टर साफ करा",
   "taskFinder.count": "या दृश्यात {total} पैकी {n} कार्ये दिसत आहेत",
-  "taskFinder.none": "या फिल्टरशी कोणतेही कार्य जुळत नाही."
+  "taskFinder.none": "या फिल्टरशी कोणतेही कार्य जुळत नाही.",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

@@ -12,10 +12,11 @@ function render(){
         ${t0.Priority?`<span class="pill">${esc(t('card.priority',{priority:t0.Priority}))}</span>`:''}
         <span class="pill">${esc(t('card.due',{date:t0['Due Date']||t('common.notSet')}))}</span>
         ${t0['Progress %']!=null&&t0['Progress %']!==''?`<span class="pill">${esc(t('card.progress',{n:t0['Progress %']}))}</span>`:''}
+        <button class="metaCommentsLink" type="button" onclick="openComments(${q(t0['Task ID'])})" title="${esc(t('card.comments'))}" data-i18n="card.comments">View comments</button>
       </div>
       ${t0['Next Action']?`<div class="next"><b>${esc(t('card.next'))}</b> ${esc(t0['Next Action'])}</div>`:''}
       <div class="actions">
-        <button class="btn green" data-act="complete" onclick="act(${q(t0['Task ID'])},'complete')">${esc(t('card.complete'))}</button>
+        <button class="btn green" data-act="complete" onclick="openCompleteWithComment(${q(t0['Task ID'])})">${esc(t('card.complete'))}</button>
         <button class="btn orange" data-act="status" onclick="openStatus(${q(t0['Task ID'])})">${esc(t('card.changeStatus'))}</button>
         <button class="btn blue" data-act="edit" onclick="openEditTask(${q(t0['Task ID'])})">${esc(t('card.edit'))}</button>
         <button class="btn violet" data-act="tomorrow" title="${esc(t('card.spillTitle'))}" onclick="act(${q(t0['Task ID'])},'tomorrow')">${esc(t('card.spill'))}</button>
@@ -26,7 +27,7 @@ function render(){
     <div class="pickMain"><div class="pickTitle">${esc(x['Task / Outcome'])}</div>
       <div class="pickMeta"><span class="pill">${esc(x['Task ID'])}</span><span class="pill">${esc(x.Status||t('common.notStarted'))}</span>
         ${x.Priority?`<span class="pill">${esc(t('card.priority',{priority:x.Priority}))}</span>`:''}${x['Due Date']?`<span class="pill">${esc(t('card.due',{date:x['Due Date']}))}</span>`:''}</div></div>
-    <button class="btn blue" type="button" title="${esc(t('list.addOnlyThis'))}" onclick="act(${q(x['Task ID'])},'add')">${esc(t('common.add'))}</button>
+    <div class="pickActions"><button class="btn blue" type="button" title="${esc(t('list.addOnlyThis'))}" onclick="act(${q(x['Task ID'])},'add')">${esc(t('common.add'))}</button><button class="iconComments" type="button" onclick="openComments(${q(x['Task ID'])})" title="${esc(t('card.comments'))}" data-i18n="card.comments">💬</button></div>
   </label>`).join(''):`<div class="small">${esc(t('list.none'))}</div>`;
   $('availFilter').value='';$('availAll').checked=false;updateSelCount();
 }

@@ -260,5 +260,17 @@
   "taskFinder.toDate": "Hasta",
   "taskFinder.clear": "Limpiar filtros",
   "taskFinder.count": "Se muestran {n} de {total} tareas en esta vista",
-  "taskFinder.none": "Ninguna tarea coincide con estos filtros."
+  "taskFinder.none": "Ninguna tarea coincide con estos filtros.",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

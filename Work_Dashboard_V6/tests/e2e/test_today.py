@@ -15,8 +15,11 @@ def test_card_shows_task_details_and_actions(app):
     expect(card).to_contain_text('Due: 2026-12-08')
     expect(card).to_contain_text('Progress: 50%')
     expect(card.locator('.next')).to_contain_text('Draft the summary')
+    # Check action buttons by data-act, except 'comments' which is now in meta as metaCommentsLink
     for act in ('complete', 'status', 'edit', 'tomorrow', 'remove'):
         expect(card.locator(f'[data-act="{act}"]')).to_be_visible()
+    # Check comments link in meta section
+    expect(card.locator('.meta .metaCommentsLink')).to_be_visible()
 
 
 def test_urgent_and_critical_cards_are_highlighted(app):
@@ -27,11 +30,30 @@ def test_urgent_and_critical_cards_are_highlighted(app):
 @pytest.mark.sanity
 def test_complete_task_removes_card_and_updates_excel(app):
     app.card('T-002').locator('[data-act="complete"]').click()
+    dlg = app.page.locator('#completeDlg')
+    from playwright.sync_api import expect
+    expect(dlg).to_be_visible()
+    # Save without adding a comment
+    dlg.locator('button[type=submit]').click()
     expect(app.card('T-002')).to_have_count(0)
     row = app.excel()['T-002']
     assert row['Status'] == 'Completed'
     assert row['Progress'] in (1, 100)
     assert '[' in (row['Comments/Notes'] or '') and 'Completed' in row['Comments/Notes']
+
+
+def test_complete_task_with_comment(app):
+    from playwright.sync_api import expect
+    app.card('T-003').locator('[data-act="complete"]').click()
+    dlg = app.page.locator('#completeDlg')
+    expect(dlg).to_be_visible()
+    dlg.locator('#completionComment').fill('Task finished successfully')
+    dlg.locator('button[type=submit]').click()
+    expect(app.card('T-003')).to_have_count(0)
+    row = app.excel()['T-003']
+    assert row['Status'] == 'Completed'
+    assert 'Task finished successfully' in row['Comments/Notes']
+    assert 'Completed' in row['Comments/Notes']
 
 
 def test_change_status_with_comment(app):

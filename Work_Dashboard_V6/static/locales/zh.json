@@ -260,5 +260,17 @@
   "taskFinder.toDate": "结束日期",
   "taskFinder.clear": "清除筛选条件",
   "taskFinder.count": "此视图显示 {total} 项任务中的 {n} 项",
-  "taskFinder.none": "没有符合这些筛选条件的任务。"
+  "taskFinder.none": "没有符合这些筛选条件的任务。",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

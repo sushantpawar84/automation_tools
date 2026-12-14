@@ -260,5 +260,17 @@
   "taskFinder.toDate": "종료",
   "taskFinder.clear": "필터 지우기",
   "taskFinder.count": "이 보기에서 {total}개 중 {n}개 작업 표시",
-  "taskFinder.none": "이 필터와 일치하는 작업이 없습니다."
+  "taskFinder.none": "이 필터와 일치하는 작업이 없습니다.",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

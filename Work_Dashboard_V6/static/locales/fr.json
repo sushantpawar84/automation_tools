@@ -260,5 +260,17 @@
   "taskFinder.toDate": "Au",
   "taskFinder.clear": "Effacer les filtres",
   "taskFinder.count": "{n} tâches affichées sur {total} dans cette vue",
-  "taskFinder.none": "Aucune tâche ne correspond à ces filtres."
+  "taskFinder.none": "Aucune tâche ne correspond à ces filtres.",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

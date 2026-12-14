@@ -25,7 +25,7 @@ def test_lists_every_open_task_not_on_today(app):
 @pytest.mark.sanity
 def test_add_single_task(app):
     dlg = open_dialog(app)
-    dlg.locator('#available .pickRow[data-id="T-004"] button').click()
+    dlg.locator('#available .pickRow[data-id="T-004"] .btn').click()
     expect(app.card('T-004')).to_be_visible()
     expect(dlg.locator('#available .pickRow[data-id="T-004"]')).to_have_count(0)
     assert app.excel()['T-004']['Start Date'].date() == df.TODAY

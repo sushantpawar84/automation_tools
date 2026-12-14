@@ -102,6 +102,9 @@ function renderTaskFinder(){
         ${category?`<span class="pill">${category}</span>`:''}${detail?`<span class="small">${detail}</span>`:''}
         ${task['Start Date']?`<span class="small">${esc(tf('Start Date'))}: ${esc(task['Start Date'])}</span>`:''}
         ${task['Due Date']?`<span class="small">${esc(tf('Due Date'))}: ${esc(task['Due Date'])}</span>`:''}
-      </div></article>`;
+        <button class="metaCommentsLink" type="button" onclick="openFinderComments(${q(task['Task ID'])})" title="${esc(t('card.comments'))}" data-i18n="card.comments">View comments</button>
+      </div>
+      <div class="actions"></div>
+    </article>`;
   }).join(''):`<div class="finderEmpty">${esc(t('taskFinder.none'))}</div>`;
 }

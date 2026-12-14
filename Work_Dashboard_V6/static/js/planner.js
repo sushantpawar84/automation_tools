@@ -22,9 +22,9 @@ function renderPlanner(){
   $('planTitle').textContent=planSel===data.todayDate?t('planner.todayPrefix',{date:long}):long;
   $('planState').innerHTML=planDirty?`<span class="unsaved">${esc(t('planner.unsaved'))}</span>`:esc(t('planner.count',{n:planDraft.length}));
   const meta=x=>[esc(x['Task ID']),esc(t('planner.statusLine',{status:x.Status||''})),x.Priority?esc(x.Priority):'',x['Due Date']?esc(t('planner.dueLine',{date:x['Due Date']})):''].filter(Boolean).join(' · ');
-  $('planList').innerHTML=planDraft.length?planDraft.map((x,i)=>`<div class="planItem" data-id="${esc(x['Task ID'])}"><div><b>${i+1}. ${esc(x['Task / Outcome'])}</b>
+  $('planList').innerHTML=planDraft.length?planDraft.map((x,i)=>`<div class="planItem" data-id="${esc(x['Task ID'])}" title="${esc(x['Task / Outcome'])}"><div><b>${i+1}. ${esc(x['Task / Outcome'])}</b>
       <div class="small">${meta(x)}</div></div>
-      <div class="bar"><button class="btn grey" type="button" data-plan="edit" title="${esc(t('planner.editThis'))}" onclick="openEditTask(${q(x['Task ID'])})">✎</button>
+      <div class="bar"><button class="iconComments" type="button" title="${esc(t('card.comments'))}" onclick="openComments(${q(x['Task ID'])})">💬</button><button class="btn grey" type="button" data-plan="edit" title="${esc(t('planner.editThis'))}" onclick="openEditTask(${q(x['Task ID'])})">✎</button>
       <button class="btn grey" type="button" data-plan="remove" title="${esc(t('planner.removeFromDay'))}" onclick="planRemove(${i})">✕</button></div></div>`).join('')
     :`<div class="small">${esc(t('planner.empty'))}</div>`;
   if($('picker').style.display!=='none')renderPicker();

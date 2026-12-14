@@ -12,8 +12,10 @@ async function openCompletedTasks(){
         <span class="pill">${esc(c['Task ID'])}</span>
         ${c.Priority?`<span class="pill">${esc(t('card.priority',{priority:c.Priority}))}</span>`:''}
         ${c['Due Date']?`<span class="pill">${esc(t('card.due',{date:c['Due Date']}))}</span>`:''}
+        <button class="metaCommentsLink" type="button" onclick="openCompletedComments(${q(c['Task ID'])})" title="${esc(t('card.comments'))}" data-i18n="card.comments">View comments</button>
       </div>
       ${c['Closure Evidence / Notes']?`<div class="next"><b>${esc(t('completed.notes'))}</b> ${esc(String(c['Closure Evidence / Notes']).substring(0,200))}</div>`:''}
+      <div class="actions"></div>
     </div>`).join(''):
     `<div class="card">${esc(t('completed.none'))}</div>`;
     $('completedList').insertAdjacentHTML('beforeend',`<div class="small" id="completedNoMatch" hidden>${esc(t('completed.noMatch'))}</div>`);

@@ -260,5 +260,17 @@
   "taskFinder.toDate": "முடிவு",
   "taskFinder.clear": "வடிகட்டிகளை அழிக்கவும்",
   "taskFinder.count": "இந்தக் காட்சியில் {total} பணிகளில் {n} காட்டப்படுகின்றன",
-  "taskFinder.none": "இந்த வடிகட்டிகளுக்கு பொருந்தும் பணிகள் இல்லை."
+  "taskFinder.none": "இந்த வடிகட்டிகளுக்கு பொருந்தும் பணிகள் இல்லை.",
+  "comments.title": "Task comments",
+  "comments.noComments": "No comments yet.",
+  "comments.completingTask": "Mark as completed",
+  "comments.addComment": "Add a completion comment (optional)",
+  "comments.commentHint": "Your comment will be recorded with the completion date and status.",
+  "comments.commentPlaceholder": "Enter your completion notes...",
+  "completion.title": "Mark task as completed",
+  "completion.taskName": "Task",
+  "completion.addComment": "Add a comment (optional)",
+  "completion.hint": "Comments are saved to the Notes / Comments column in Excel and timestamped with status.",
+  "completion.save": "Mark completed",
+  "card.comments": "View comments"
 }

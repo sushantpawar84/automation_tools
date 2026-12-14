@@ -13,3 +13,6 @@
 .pickTitle{font-weight:700;word-break:break-word}
 .pickMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .pickRow .btn{flex:none;padding:6px 14px}
+.pickActions{display:flex;gap:8px;flex-shrink:0;align-items:center}
+.pickActions .btn{padding:6px 14px}
+.pickActions .iconComments{padding:4px 6px}
