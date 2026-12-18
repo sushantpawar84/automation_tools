@@ -1,0 +1,1351 @@
+1
+00:00:00,700 --> 00:00:05,459
+Welcome to ACMS, the Advocate Client Management System.
+
+2
+00:00:05,809 --> 00:00:15,821
+This detailed training course follows a fictional property dispute from client intake to hearing follow-up, document review, billing and controlled client sharing.
+
+3
+00:00:16,171 --> 00:00:21,570
+The screens come from the running application using an isolated demonstration workbook.
+
+4
+00:00:21,920 --> 00:00:27,648
+This is a narrated screen-based training presentation, not an uninterrupted recording.
+
+5
+00:00:27,998 --> 00:00:31,097
+Pause whenever you need to repeat a procedure.
+
+6
+00:00:31,447 --> 00:00:36,585
+Always verify legal facts, court listings and deadlines independently.
+
+7
+00:00:38,300 --> 00:00:43,264
+ACMS runs a local Python application with a browser interface.
+
+8
+00:00:43,614 --> 00:00:53,497
+Structured records are kept in one Excel workbook, using separate worksheets for clients, cases, hearings, documents, fees and other modules.
+
+9
+00:00:53,847 --> 00:00:57,925
+Linked documents are not automatically copied into the workbook.
+
+10
+00:00:58,275 --> 00:01:02,374
+Settings and cached extracted text are separate from Excel.
+
+11
+00:01:02,724 --> 00:01:10,402
+This distinction matters for backup: copying only the workbook does not preserve the linked documents or all configuration.
+
+12
+00:01:10,752 --> 00:01:16,785
+This product is a local monolith, not a hosted multi-tenant practice-management service.
+
+13
+00:01:18,500 --> 00:01:26,573
+For a compiled Windows release, extract the complete supplied archive to a local folder and start ACMS dot exe.
+
+14
+00:01:26,923 --> 00:01:34,741
+That distribution includes its Python runtime; recipients should not need to install Python or development packages.
+
+15
+00:01:35,091 --> 00:01:40,714
+Source maintainers instead use the Windows batch launcher or the macOS command launcher.
+
+16
+00:01:41,064 --> 00:01:46,523
+Those source launchers can download an official Python installer when Python is missing.
+
+17
+00:01:46,873 --> 00:01:50,937
+A Windows executable is not a macOS application.
+
+18
+00:01:51,287 --> 00:01:55,710
+A native Mac binary must be built and verified separately on a Mac.
+
+19
+00:01:57,500 --> 00:02:03,373
+A fresh ACMS profile now opens with workbook setup directly on the landing page.
+
+20
+00:02:03,723 --> 00:02:07,482
+You do not need to navigate to Tasks and Activities.
+
+21
+00:02:07,832 --> 00:02:15,135
+Choose Create new Excel for a clean workbook, or Select Excel file to locate an existing compatible workbook.
+
+22
+00:02:15,485 --> 00:02:19,464
+The application does not silently load a bundled sample.
+
+23
+00:02:19,814 --> 00:02:23,658
+No client records are created just by opening the app.
+
+24
+00:02:24,008 --> 00:02:32,285
+All modules use the workbook you explicitly choose, and the same setup panel appears if a remembered workbook is no longer available.
+
+25
+00:02:34,100 --> 00:02:37,499
+Select Create new Excel on the landing page.
+
+26
+00:02:37,849 --> 00:02:43,037
+The workbook dialog lets you review the task-column order before creating the file.
+
+27
+00:02:43,387 --> 00:02:50,205
+Select Choose location and create, then choose a writable folder and filename in the native Save dialog.
+
+28
+00:02:50,555 --> 00:02:54,384
+The default name is ACMS dot xlsx.
+
+29
+00:02:54,734 --> 00:03:00,008
+Choose a location you can back up, not the executable's temporary bundle.
+
+30
+00:03:00,358 --> 00:03:04,696
+The workbook is created only after you confirm the save location.
+
+31
+00:03:05,046 --> 00:03:07,685
+Cancelling leaves setup available.
+
+32
+00:03:08,035 --> 00:03:15,533
+After saving, the dashboard opens automatically with zero records, and the selected workbook path is remembered.
+
+33
+00:03:17,300 --> 00:03:24,438
+If you move or rename the workbook, the landing page displays its previous path and offers both setup actions.
+
+34
+00:03:24,788 --> 00:03:30,976
+Use Select Excel file to locate the existing workbook and confirm its worksheet and column mapping.
+
+35
+00:03:31,326 --> 00:03:36,940
+The application then reloads the modules without making you visit Tasks and Activities.
+
+36
+00:03:37,290 --> 00:03:45,598
+If you instead create a new workbook, it is a separate empty working set; the missing workbook and its records are not recovered or deleted.
+
+37
+00:03:45,948 --> 00:03:53,111
+Close other spreadsheet apps while saving in file mode, and use Refresh from Excel after external changes.
+
+38
+00:03:54,900 --> 00:03:59,364
+The Module dropdown sits beside the Language dropdown in the header.
+
+39
+00:03:59,714 --> 00:04:13,486
+Select Dashboard, Clients, Cases, Hearings, Calendar, Tasks and Activities, Documents, Fees and Payments, Communications, Client Portal, Reports, AI Assistant or Administration.
+
+40
+00:04:13,836 --> 00:04:16,975
+Your browser remembers the selected module.
+
+41
+00:04:17,325 --> 00:04:27,228
+Fifteen interface languages are available, including English, Hindi, Marathi, Gujarati, Bengali, Tamil and Telugu.
+
+42
+00:04:27,578 --> 00:04:36,111
+Language changes translate interface labels, not client names, document contents or the legal meaning of your stored notes.
+
+43
+00:04:36,461 --> 00:04:40,510
+The available modules and actions depend on the signed-in role.
+
+44
+00:04:42,300 --> 00:04:45,249
+Start each working day on the Dashboard.
+
+45
+00:04:45,599 --> 00:04:54,502
+The KPI cards summarize active cases, today's hearings, pending tasks and outstanding fees, subject to your permissions.
+
+46
+00:04:54,852 --> 00:05:00,575
+Select a card to move into the relevant module rather than treating the number as a complete report.
+
+47
+00:05:00,925 --> 00:05:09,678
+Quick actions let you add a client, create a case, schedule a hearing, link a document, record payment or create a task.
+
+48
+00:05:10,028 --> 00:05:17,081
+In our fictional example, the Mehta property matter has a hearing today and an unpaid invoice requiring attention.
+
+49
+00:05:18,900 --> 00:05:29,093
+The Daily Advocate Briefing brings together today's and tomorrow's hearings, meetings, deadlines, pending client responses and documents awaiting submission.
+
+50
+00:05:29,443 --> 00:05:37,186
+Case monitoring highlights matters that need attention, such as a missing next date or a hearing whose outcome has not been recorded.
+
+51
+00:05:37,536 --> 00:05:40,874
+Work through each warning and open its source record.
+
+52
+00:05:41,224 --> 00:05:46,343
+A warning is an operational prompt, not proof of a missed legal deadline.
+
+53
+00:05:46,693 --> 00:05:54,811
+The email briefing action prepares a message in your email application; it does not operate a background email-delivery service.
+
+54
+00:05:56,700 --> 00:05:59,089
+Open Clients and choose Add.
+
+55
+00:05:59,439 --> 00:06:05,492
+Select the appropriate client type and enter the name and contact details needed for the engagement.
+
+56
+00:06:05,842 --> 00:06:09,301
+Use business and tax fields only when relevant.
+
+57
+00:06:09,651 --> 00:06:17,229
+Record the referral source, first consultation, engagement status, assigned advocate and conflict-check result.
+
+58
+00:06:17,579 --> 00:06:20,388
+Our fictional client is Asha Mehta.
+
+59
+00:06:20,738 --> 00:06:24,722
+Her contact details use reserved example addresses.
+
+60
+00:06:25,072 --> 00:06:33,889
+Save only necessary personal information; avoid collecting identity documents merely because a field or document category exists.
+
+61
+00:06:34,239 --> 00:06:39,008
+A validation error remains in the form so you can correct it before saving.
+
+62
+00:06:40,900 --> 00:06:48,698
+The client list supports searching and filtering by fields such as client type, engagement, advocate and conflict status.
+
+63
+00:06:49,048 --> 00:06:54,541
+Open the correct record before editing so that similarly named clients are not confused.
+
+64
+00:06:54,891 --> 00:07:00,389
+Client IDs are generated by the application and provide stable links across sheets.
+
+65
+00:07:00,739 --> 00:07:07,322
+Archive is intended for removing inactive profiles from normal lists without treating it as secure erasure.
+
+66
+00:07:07,672 --> 00:07:11,801
+Include archived records when you need to locate or restore one.
+
+67
+00:07:12,151 --> 00:07:16,999
+Archiving does not replace a firm-approved retention and deletion policy.
+
+68
+00:07:18,700 --> 00:07:23,789
+Client 360 collects the relationship history in one place.
+
+69
+00:07:24,139 --> 00:07:35,117
+For Asha Mehta, it shows the property case, upcoming hearings, documents, invoices, payments, follow-ups and recent case activity.
+
+70
+00:07:35,467 --> 00:07:40,800
+Use the buttons within this view to create related records with the client already selected.
+
+71
+00:07:41,150 --> 00:07:45,389
+Check that the selected case belongs to this client before saving.
+
+72
+00:07:45,739 --> 00:07:52,582
+The outstanding amount is derived from invoice balances, not simply the agreed fee entered on a case.
+
+73
+00:07:52,932 --> 00:08:00,230
+Internal access permissions still apply; a client-facing export is a separate, deliberately limited view.
+
+74
+00:08:02,100 --> 00:08:07,054
+Create a case from the Cases module or from Client 360.
+
+75
+00:08:07,404 --> 00:08:12,412
+Link Asha Mehta and enter the fictional title Mehta versus Sunrise Estates.
+
+76
+00:08:12,762 --> 00:08:21,010
+Capture category, court, location, filing details, case number, opposing party and opposing counsel as available.
+
+77
+00:08:21,360 --> 00:08:24,634
+Record a CNR only after verifying it.
+
+78
+00:08:24,984 --> 00:08:30,437
+Choose the responsible advocate, priority, lifecycle stage and status.
+
+79
+00:08:30,787 --> 00:08:35,466
+Save the case and use its generated Case ID for related activities.
+
+80
+00:08:35,816 --> 00:08:44,328
+Do not invent missing court details; uncertain information should remain clearly unverified until checked against an authoritative source.
+
+81
+00:08:46,100 --> 00:08:49,889
+The case detail view is the operational hub for a matter.
+
+82
+00:08:50,239 --> 00:08:58,842
+It presents the next hearing, hearing history, timeline, linked documents, tasks, fees, expenses and communications.
+
+83
+00:08:59,192 --> 00:09:05,450
+Its action buttons preselect the case and client for new records, reducing linking mistakes.
+
+84
+00:09:05,800 --> 00:09:11,719
+In our example the matter is in Proceedings, with a hearing scheduled for the demonstration date.
+
+85
+00:09:12,069 --> 00:09:15,083
+Keep the case status and stage accurate.
+
+86
+00:09:15,433 --> 00:09:25,935
+When marking information as shared, consider the client's actual need to know; sharing a case does not justify exposing privileged strategy or unrelated documents.
+
+87
+00:09:27,700 --> 00:09:31,019
+Open the Case Timeline tab and choose the matter.
+
+88
+00:09:31,369 --> 00:09:37,342
+Creation and relevant case changes can appear automatically when timeline automation is enabled.
+
+89
+00:09:37,692 --> 00:09:43,165
+Add dated entries for meaningful developments and link supporting documents where appropriate.
+
+90
+00:09:43,515 --> 00:09:48,979
+A good entry explains what happened, who is responsible and what should happen next.
+
+91
+00:09:49,329 --> 00:09:55,147
+The timeline is a narrative case record; the Audit Log separately records data changes.
+
+92
+00:09:55,497 --> 00:10:03,380
+Correct the underlying record when facts change rather than relying on a timeline note to repair an inaccurate hearing date or fee balance.
+
+93
+00:10:05,100 --> 00:10:10,603
+Restricted Access and assignment settings help control visibility through the application.
+
+94
+00:10:10,953 --> 00:10:16,062
+Review them with the staff role matrix, especially for sensitive matters.
+
+95
+00:10:16,412 --> 00:10:23,445
+These controls do not encrypt an Excel workbook or prevent someone with direct filesystem access from opening it.
+
+96
+00:10:23,795 --> 00:10:29,818
+The eCourts action copies the CNR and opens the official portal for manual verification.
+
+97
+00:10:30,168 --> 00:10:36,092
+It is not a live API integration and does not import a verified cause list automatically.
+
+98
+00:10:36,442 --> 00:10:41,755
+Recheck court information before communicating dates or relying on a listing position.
+
+99
+00:10:43,500 --> 00:10:46,654
+Schedule a hearing against the correct case.
+
+100
+00:10:47,004 --> 00:10:53,152
+Enter its confirmed date, known time, court, courtroom, purpose and attending advocate.
+
+101
+00:10:53,502 --> 00:11:01,670
+Add item number or listing position only if available, and mark listing verification only after checking the official court source.
+
+102
+00:11:02,020 --> 00:11:06,764
+A manually entered time is not a guarantee of when the court will hear the matter.
+
+103
+00:11:07,114 --> 00:11:11,012
+Save and review the linked case's next hearing information.
+
+104
+00:11:11,362 --> 00:11:18,235
+If the date is tentative, explain the uncertainty in notes and verify it before producing a client update.
+
+105
+00:11:20,100 --> 00:11:23,664
+The hearing tabs support daily and forward planning.
+
+106
+00:11:24,014 --> 00:11:33,681
+Today focuses on the selected working day's appearances, Upcoming shows future scheduled hearings, and History preserves earlier or resolved hearings.
+
+107
+00:11:34,031 --> 00:11:40,065
+The Cause List groups a chosen date's hearings by court and can be filtered by advocate and printed.
+
+108
+00:11:40,415 --> 00:11:44,998
+This is your firm's prepared list, not an official listing feed.
+
+109
+00:11:45,348 --> 00:11:52,066
+Reconcile it with the authoritative court cause list, confirm item numbers and record changes promptly.
+
+110
+00:11:52,416 --> 00:11:56,900
+Missing outcomes from past hearings should be resolved rather than ignored.
+
+111
+00:11:58,700 --> 00:12:02,174
+After an appearance, choose Record outcome.
+
+112
+00:12:02,524 --> 00:12:08,882
+Select what actually happened, such as Adjourned, and enter concise directions and notes.
+
+113
+00:12:09,232 --> 00:12:17,740
+In this fictional demonstration, the respondent is directed to file a reply affidavit within four weeks, with a later hearing date.
+
+114
+00:12:18,090 --> 00:12:21,194
+Enter the verified next date and purpose.
+
+115
+00:12:21,544 --> 00:12:27,628
+When next-hearing automation is enabled, saving can create the new hearing and update the case.
+
+116
+00:12:27,978 --> 00:12:31,606
+Check the confirmation rather than assuming it succeeded.
+
+117
+00:12:31,956 --> 00:12:37,330
+If no next date is known, use the appropriate waiting status and follow up.
+
+118
+00:12:39,100 --> 00:12:43,778
+The post-hearing workflow proposes tasks from the recorded directions.
+
+119
+00:12:44,128 --> 00:12:49,597
+The review panel shows the proposed action, estimated date and supporting passage.
+
+120
+00:12:49,947 --> 00:12:55,306
+Nothing should become a legal commitment merely because the software recognized a phrase.
+
+121
+00:12:55,656 --> 00:13:06,123
+In our example, four weeks is calculated as twenty-eight calendar days from the hearing date, without court holidays, service rules or procedural exclusions.
+
+122
+00:13:06,473 --> 00:13:11,607
+Edit the due date after legal verification and create only the selected tasks.
+
+123
+00:13:11,957 --> 00:13:16,440
+Then confirm the new hearing and the linked task in their respective modules.
+
+124
+00:13:18,300 --> 00:13:24,728
+The calendar combines different kinds of dated work so that you can spot busy days and approaching commitments.
+
+125
+00:13:25,078 --> 00:13:35,146
+Hearings, meetings, filing deadlines, task due dates, invoices, follow-ups and document expiry reminders can appear together.
+
+126
+00:13:35,496 --> 00:13:39,589
+Open an item to inspect its original record before changing it.
+
+127
+00:13:39,939 --> 00:13:44,573
+The calendar is only as complete as the data entered into those modules.
+
+128
+00:13:44,923 --> 00:13:49,952
+A task without a due date will not substitute for a scheduled filing deadline.
+
+129
+00:13:50,302 --> 00:13:55,070
+Review upcoming weeks after each hearing and before allocating staff leave.
+
+130
+00:13:56,900 --> 00:14:03,228
+Use the Events tab for client meetings, filing deadlines, submissions and other appointments.
+
+131
+00:14:03,578 --> 00:14:09,207
+Select the type, link the matter and enter the date, optional time and location.
+
+132
+00:14:09,557 --> 00:14:13,095
+Add enough notes for the responsible person to act.
+
+133
+00:14:13,445 --> 00:14:19,478
+Calendar export produces an I Calendar file for importing into another calendar application.
+
+134
+00:14:19,828 --> 00:14:24,502
+Treat it as a snapshot, not an ongoing two-way synchronization.
+
+135
+00:14:24,852 --> 00:14:34,579
+If ACMS dates change later, reconcile or replace previously imported events to avoid duplicate appointments or reliance on an obsolete deadline.
+
+136
+00:14:36,300 --> 00:14:40,324
+Tasks and Activities retains the daily-focus workflow.
+
+137
+00:14:40,674 --> 00:14:49,786
+Create an actionable task with a clear title, owner, due date, priority and next action, then associate the client and case when relevant.
+
+138
+00:14:50,136 --> 00:14:54,460
+Notes can explain dependencies or evidence required for closure.
+
+139
+00:14:54,810 --> 00:15:00,313
+Today's focus is a selected working list, not every open task in the workbook.
+
+140
+00:15:00,663 --> 00:15:04,822
+Review the complete task register as well as today's cards.
+
+141
+00:15:05,172 --> 00:15:12,590
+Our hearing follow-up task is linked to the Mehta case so it also appears in the case and Client 360 views.
+
+142
+00:15:14,300 --> 00:15:21,258
+Open Find tasks to search across the task register, including completed, closed or cancelled work.
+
+143
+00:15:21,608 --> 00:15:28,811
+Combine text, owner, category, priority, status and date filters to isolate a useful set.
+
+144
+00:15:29,161 --> 00:15:33,470
+Filtering today's tasks is narrower than searching the whole register.
+
+145
+00:15:33,820 --> 00:15:39,993
+Use the week planner to distribute work, and check dependencies before considering a task ready.
+
+146
+00:15:40,343 --> 00:15:46,326
+When work is complete, update status and progress and add closure evidence where required.
+
+147
+00:15:46,676 --> 00:15:54,084
+Refresh from Excel after external edits, and inspect any displayed save error rather than assuming a change persisted.
+
+148
+00:15:55,900 --> 00:15:58,109
+Choose Add in Documents.
+
+149
+00:15:58,459 --> 00:16:04,802
+You can enter a folder or file path and then choose Browse to open the native file picker in that location.
+
+150
+00:16:05,152 --> 00:16:11,016
+If the old location has disappeared, the picker uses the nearest existing parent folder.
+
+151
+00:16:11,366 --> 00:16:18,584
+Select the document on your device, then review the path, title, category and linked case before saving.
+
+152
+00:16:18,934 --> 00:16:25,197
+ACMS stores the path in Excel; it does not copy the original into a document vault.
+
+153
+00:16:25,547 --> 00:16:31,286
+The Windows executable uses native dialogs without needing a separate Python installation.
+
+154
+00:16:31,636 --> 00:16:34,509
+Back up the original document folder.
+
+155
+00:16:36,300 --> 00:16:41,429
+When you open a document record, ACMS checks its current file path.
+
+156
+00:16:41,779 --> 00:16:49,607
+If someone moved, renamed or physically removed the file, the record shows a missing-file warning with the old location.
+
+157
+00:16:49,957 --> 00:16:56,320
+Preview and Download check again, even if the file disappears while the record is already open.
+
+158
+00:16:56,670 --> 00:17:01,609
+Text and OCR also offer relocation when the source file is missing.
+
+159
+00:17:01,959 --> 00:17:06,337
+Staff with permission to edit documents can use Locate document.
+
+160
+00:17:06,687 --> 00:17:13,920
+A deleted file cannot be recovered from its Excel link alone; select a surviving original or restored backup.
+
+161
+00:17:15,700 --> 00:17:18,674
+Select Locate document from the record.
+
+162
+00:17:19,024 --> 00:17:24,152
+The dialog starts with the existing path so you can see which link is being repaired.
+
+163
+00:17:24,502 --> 00:17:29,576
+Enter the new location or use Browse to pick the renamed file from your device.
+
+164
+00:17:29,926 --> 00:17:33,700
+Check that it is the intended document, then Save.
+
+165
+00:17:34,050 --> 00:17:39,618
+A path that does not point to an existing file is rejected and the old link is retained.
+
+166
+00:17:39,968 --> 00:17:43,887
+Cancelling the native picker does not change the stored record.
+
+167
+00:17:44,237 --> 00:17:51,305
+There is no automatic filesystem scan or filename guessing; you explicitly select the correct replacement.
+
+168
+00:17:53,100 --> 00:17:59,353
+After saving the new path, the same document record reopens and shows that the file is available.
+
+169
+00:17:59,703 --> 00:18:04,327
+The file path and displayed filename now reflect the selected file.
+
+170
+00:18:04,677 --> 00:18:11,375
+The document ID, client and case links, version number and access settings remain unchanged.
+
+171
+00:18:11,725 --> 00:18:18,678
+A title derived from the old filename follows the renamed file; a meaningful custom title is preserved.
+
+172
+00:18:19,028 --> 00:18:22,037
+The audit log records the path change.
+
+173
+00:18:22,387 --> 00:18:28,931
+Preview, download, text extraction and future client exports use the updated path.
+
+174
+00:18:29,281 --> 00:18:35,504
+Use Upload new version instead when you mean a substantive document revision, not a relocation.
+
+175
+00:18:37,300 --> 00:18:42,658
+Open a document record to preview or download the linked file and inspect its metadata.
+
+176
+00:18:43,008 --> 00:18:49,586
+Create a new version when a revision needs its own path and history instead of silently replacing the old file.
+
+177
+00:18:49,936 --> 00:18:56,330
+The version chain helps you find earlier records, but you must still preserve the underlying files.
+
+178
+00:18:56,680 --> 00:19:00,358
+Choose access according to role and case sensitivity.
+
+179
+00:19:00,708 --> 00:19:05,542
+A separate shared flag controls inclusion in client-facing information.
+
+180
+00:19:05,892 --> 00:19:07,986
+Review both settings.
+
+181
+00:19:08,336 --> 00:19:16,394
+Document view and download actions are logged, but direct filesystem access remains outside those application controls.
+
+182
+00:19:18,100 --> 00:19:22,389
+Use Extract text on a document to obtain searchable text.
+
+183
+00:19:22,739 --> 00:19:27,567
+Text-based PDFs and Word documents differ from image-only scans.
+
+184
+00:19:27,917 --> 00:19:38,659
+On supported Windows systems, the built-in OCR engine can recognize scanned images; recognition languages depend on the installed operating-system language support.
+
+185
+00:19:39,009 --> 00:19:47,897
+Tesseract is another supported option, including on macOS, with a PDF-rendering utility needed for scanned PDFs on that route.
+
+186
+00:19:48,247 --> 00:19:52,486
+OCR can misread dates, case numbers and amounts.
+
+187
+00:19:52,836 --> 00:19:59,554
+Compare important fields against the original and do not treat recognized text as an authenticated court record.
+
+188
+00:20:01,300 --> 00:20:05,179
+Open Templates and add the standard templates if appropriate.
+
+189
+00:20:05,529 --> 00:20:11,387
+Choose a template, select the correct client or case and preview the populated text.
+
+190
+00:20:11,737 --> 00:20:16,921
+Check every substituted name, address, case number and court.
+
+191
+00:20:17,271 --> 00:20:20,689
+Edit the draft before generating a Word document.
+
+192
+00:20:21,039 --> 00:20:27,517
+Generated files are saved in the ACMS Generated folder beside the workbook and linked in Documents.
+
+193
+00:20:27,867 --> 00:20:33,791
+A template is a starting point, not legal advice or a guarantee of filing compliance.
+
+194
+00:20:34,141 --> 00:20:39,349
+An advocate must review the document before signature, delivery or submission.
+
+195
+00:20:41,100 --> 00:20:54,157
+Before issuing financial documents, open Administration and review the firm's name, address, contact details, tax identifier, currency, tax rate and numbering prefixes.
+
+196
+00:20:54,507 --> 00:20:59,621
+The demonstration uses fictional firm details and illustrative values only.
+
+197
+00:20:59,971 --> 00:21:04,194
+Tax treatment must be checked for your actual circumstances.
+
+198
+00:21:04,544 --> 00:21:12,212
+The agreed fee on a case records the engagement arrangement; it is not automatically the same as the total of issued invoices.
+
+199
+00:21:12,562 --> 00:21:21,635
+Decide how the billing model, advances and milestones should be recorded, then reconcile those records with your professional accounting process.
+
+200
+00:21:23,500 --> 00:21:26,934
+Create an invoice for the correct client and case.
+
+201
+00:21:27,284 --> 00:21:33,532
+Enter the billing model, description, invoice date, due date, amount and applicable tax.
+
+202
+00:21:33,882 --> 00:21:39,885
+ACMS generates a financial-year-based invoice number according to the configured prefix.
+
+203
+00:21:40,235 --> 00:21:43,974
+Open the saved record and inspect the printable invoice.
+
+204
+00:21:44,324 --> 00:21:52,677
+In our example, a base fee of twenty thousand with illustrative eighteen percent tax gives a total of twenty-three thousand six hundred.
+
+205
+00:21:53,027 --> 00:21:56,696
+Verify the total and tax treatment before sharing.
+
+206
+00:21:57,046 --> 00:22:02,709
+Printing or saving a PDF uses your browser or operating system's print facilities.
+
+207
+00:22:04,500 --> 00:22:08,384
+Record money actually received against the right invoice.
+
+208
+00:22:08,734 --> 00:22:13,942
+Enter the payment date, amount, method and bank or transaction reference.
+
+209
+00:22:14,292 --> 00:22:21,640
+A payment must not exceed the invoice balance; correct the underlying information if validation prevents saving.
+
+210
+00:22:21,990 --> 00:22:27,659
+The saved payment receives a receipt number and changes the invoice's paid amount and balance.
+
+211
+00:22:28,009 --> 00:22:35,377
+In the example, a five-thousand payment leaves eighteen thousand six hundred outstanding on the illustrative invoice.
+
+212
+00:22:35,727 --> 00:22:39,511
+Open the receipt and reconcile it with your bank records.
+
+213
+00:22:39,861 --> 00:22:44,264
+A receipt record does not itself initiate a bank transaction.
+
+214
+00:22:46,100 --> 00:22:51,783
+The Outstanding tab groups unpaid balances by client and highlights overdue invoices.
+
+215
+00:22:52,133 --> 00:22:56,607
+Review due dates and recorded payments before following up with a client.
+
+216
+00:22:56,957 --> 00:23:04,170
+Use Expenses for items such as copying, filing or travel, linking the case and client as appropriate.
+
+217
+00:23:04,520 --> 00:23:10,529
+Record who paid, the date, category, amount and whether the expense is billable.
+
+218
+00:23:10,879 --> 00:23:16,437
+Expense entries do not automatically prove that a reimbursement has been invoiced or paid.
+
+219
+00:23:16,787 --> 00:23:24,400
+Reconcile all financial records periodically and avoid relying on a dashboard total as a substitute for accounting review.
+
+220
+00:23:26,100 --> 00:23:33,158
+Communications gives the firm a dated record of calls, meetings, emails, instructions and requests.
+
+221
+00:23:33,508 --> 00:23:40,506
+Link the correct client and case, then record the channel, direction, summary, owner and next action.
+
+222
+00:23:40,856 --> 00:23:45,550
+Use concise factual notes and avoid unnecessary sensitive detail.
+
+223
+00:23:45,900 --> 00:23:50,003
+A document request should say what is needed and when to follow up.
+
+224
+00:23:50,353 --> 00:23:56,302
+Mark the item resolved when the action is complete, not merely when a message has been drafted.
+
+225
+00:23:56,652 --> 00:24:02,445
+The record is a manual operational history rather than an automatic import of every conversation.
+
+226
+00:24:04,300 --> 00:24:12,013
+Client updates start as drafts and require advocate approval before the application's sharing or sending actions become available.
+
+227
+00:24:12,363 --> 00:24:19,201
+Read the facts against the case and hearing records, check the intended recipient and remove privileged content.
+
+228
+00:24:19,551 --> 00:24:27,294
+The email and WhatsApp actions prepare a message in the relevant application; they are not background delivery integrations.
+
+229
+00:24:27,644 --> 00:24:33,092
+A workflow marker such as Sent is not proof that the external service delivered a message.
+
+230
+00:24:33,442 --> 00:24:39,460
+Confirm actual transmission and handle sensitive attachments using a firm-approved secure channel.
+
+231
+00:24:39,810 --> 00:24:42,824
+No real messages are sent in this training.
+
+232
+00:24:44,700 --> 00:24:47,949
+Open Client Portal and select Asha Mehta.
+
+233
+00:24:48,299 --> 00:24:53,442
+The preview deliberately differs from the internal Client 360 view.
+
+234
+00:24:53,792 --> 00:25:02,055
+It contains permitted shared cases, hearings, documents, approved updates and the client's financial and appointment information.
+
+235
+00:25:02,405 --> 00:25:09,673
+Review the complete preview for the intended recipient and confirm that unrelated clients and privileged strategy are absent.
+
+236
+00:25:10,023 --> 00:25:13,082
+Enable portal access only deliberately.
+
+237
+00:25:13,432 --> 00:25:24,004
+This implementation produces a controlled static export; it is not an authenticated online portal with live messaging, uploads or an internet-facing client login.
+
+238
+00:25:25,900 --> 00:25:30,134
+After reviewing the preview, export the client package.
+
+239
+00:25:30,484 --> 00:25:40,201
+ACMS writes a folder under ACMS Portal beside the workbook, containing an index page and copies of explicitly shared documents that are available.
+
+240
+00:25:40,551 --> 00:25:43,420
+Inspect the output before sending it.
+
+241
+00:25:43,770 --> 00:25:54,412
+The export is a snapshot: future workbook edits do not update copies already delivered, and removing a sharing flag does not revoke a recipient's saved files.
+
+242
+00:25:54,762 --> 00:25:58,811
+Use secure delivery and an appropriate retention process.
+
+243
+00:25:59,161 --> 00:26:05,129
+Do not host the folder publicly and assume it has authentication or access-control enforcement.
+
+244
+00:26:06,900 --> 00:26:11,649
+Reports provides case, financial and operational summaries.
+
+245
+00:26:11,999 --> 00:26:18,307
+Select a date range and optional advocate, court, client or case filters, then Apply.
+
+246
+00:26:18,657 --> 00:26:30,140
+Inspect case category, stage and status distributions, upcoming hearings, missing next dates, collections, balances and operational follow-ups.
+
+247
+00:26:30,490 --> 00:26:38,248
+Different report measures can use different underlying date fields, so reconcile a surprising total with the source records.
+
+248
+00:26:38,598 --> 00:26:42,656
+Reports only reflect entered data and the user's access.
+
+249
+00:26:43,006 --> 00:26:51,004
+They do not certify legal compliance, predict outcomes or replace a financial ledger reviewed by a qualified professional.
+
+250
+00:26:52,900 --> 00:27:01,128
+Export CSV from the particular report table you need, rather than distributing the full workbook when a narrow report is sufficient.
+
+251
+00:27:01,478 --> 00:27:05,906
+Confirm the filters and compare several rows with the original records.
+
+252
+00:27:06,256 --> 00:27:13,609
+Open the CSV with suitable spreadsheet import settings so dates and identifiers are not reformatted unexpectedly.
+
+253
+00:27:13,959 --> 00:27:19,817
+An exported file is a separate copy outside ACMS permissions and audit controls.
+
+254
+00:27:20,167 --> 00:27:27,250
+Store and transmit it securely, label its reporting period and dispose of it according to your firm's policy.
+
+255
+00:27:27,600 --> 00:27:31,524
+A later source correction will not update an old CSV.
+
+256
+00:27:33,300 --> 00:27:37,724
+The built-in assistant uses local rules and extractive processing.
+
+257
+00:27:38,074 --> 00:27:48,946
+It can identify patterns such as dates and case numbers, rank source sentences, compare text, search authorized documents and prepare template-based drafts.
+
+258
+00:27:49,296 --> 00:27:55,249
+It is not a locally running large language model and it does not independently research binding law.
+
+259
+00:27:55,599 --> 00:27:58,453
+Outputs can be incomplete or wrong.
+
+260
+00:27:58,803 --> 00:28:04,197
+Sources and confidence indicators are review aids, not legal guarantees.
+
+261
+00:28:04,547 --> 00:28:13,684
+Keep the local engine selected unless your firm has explicitly approved a provider and the confidentiality implications of transmitting the chosen material.
+
+262
+00:28:15,500 --> 00:28:19,269
+Choose a linked document or paste text into Analyze.
+
+263
+00:28:19,619 --> 00:28:24,057
+Set the base date carefully because relative deadlines depend on it.
+
+264
+00:28:24,407 --> 00:28:31,226
+Select Extract to view recognized dates, case numbers, parties, amounts and proposed actions.
+
+265
+00:28:31,576 --> 00:28:36,079
+Our sample order requires a reply affidavit within four weeks.
+
+266
+00:28:36,429 --> 00:28:44,532
+Inspect the supporting passage and the suggested date, then verify the calculation against the original order and applicable rules.
+
+267
+00:28:44,882 --> 00:28:51,230
+Month-based estimates and calendar-day arithmetic cannot establish a legally correct limitation date.
+
+268
+00:28:51,580 --> 00:28:55,568
+Review proposed tasks individually before creating them.
+
+269
+00:28:57,300 --> 00:29:04,263
+Summarize produces an extractive selection of source sentences rather than a guaranteed complete legal analysis.
+
+270
+00:29:04,613 --> 00:29:10,162
+Compare the output with the whole order, including operative clauses and exceptions.
+
+271
+00:29:10,512 --> 00:29:17,330
+Structure hearing notes can propose an outcome, next date, directions and tasks from narrative text.
+
+272
+00:29:17,680 --> 00:29:26,218
+Document search ranks passages in files you are authorized to access; it does not search the internet or every file on your computer.
+
+273
+00:29:26,568 --> 00:29:35,215
+An unreadable or unlinked file may be absent from results, so no search result is not proof that a document or issue does not exist.
+
+274
+00:29:37,100 --> 00:29:41,918
+Choose the older and newer document records to compare extracted text.
+
+275
+00:29:42,268 --> 00:29:49,611
+Added and removed passages help locate changes, but extraction errors and layout differences can affect the result.
+
+276
+00:29:49,961 --> 00:29:54,620
+Inspect the original documents before accepting a substantive change.
+
+277
+00:29:54,970 --> 00:30:00,758
+Draft tools can prepare client updates and routine template text using case information.
+
+278
+00:30:01,108 --> 00:30:09,881
+Edit every output, verify names, amounts, legal propositions and any citations, and obtain advocate review.
+
+279
+00:30:10,231 --> 00:30:15,320
+Saving a client update as a draft communication does not approve or send it.
+
+280
+00:30:15,670 --> 00:30:20,088
+No generated draft should be treated as filing-ready without review.
+
+281
+00:30:21,900 --> 00:30:25,984
+Add staff records with appropriate roles and active status.
+
+282
+00:30:26,334 --> 00:30:31,042
+Set individual PINs through each staff record before operational use.
+
+283
+00:30:31,392 --> 00:30:38,691
+Once an active staff PIN is configured, sign-in is required; staff without a PIN cannot authenticate.
+
+284
+00:30:39,041 --> 00:30:43,994
+PINs are salted and hashed, and sessions expire after inactivity.
+
+285
+00:30:44,344 --> 00:30:47,468
+This is not multi-factor authentication.
+
+286
+00:30:47,818 --> 00:30:53,861
+Plan recovery and staff-offboarding procedures before relying on the workbook for live practice.
+
+287
+00:30:54,211 --> 00:31:02,974
+The training workbook deliberately contains no credentials, and the demonstration does not bypass an existing sign-in or reveal anyone's PIN.
+
+288
+00:31:04,700 --> 00:31:12,833
+The role matrix shows permissions for Firm Administrator, Senior Advocate, Junior Advocate, Clerk, Accounts and Client.
+
+289
+00:31:13,183 --> 00:31:18,706
+Inspect the matrix instead of assuming every role can edit legal or billing information.
+
+290
+00:31:19,056 --> 00:31:24,295
+Restricted cases and document access levels add further application checks.
+
+291
+00:31:24,645 --> 00:31:32,273
+A local Excel-based application cannot establish a secure multi-tenant SaaS boundary merely by labeling records with roles.
+
+292
+00:31:32,623 --> 00:31:38,666
+Anyone with direct access to the workbook or document folder may bypass the browser interface.
+
+293
+00:31:39,016 --> 00:31:45,549
+Protect operating-system accounts, filesystem permissions, devices and backups accordingly.
+
+294
+00:31:47,300 --> 00:31:55,113
+Administration contains reminder offsets for hearings, meetings, filing deadlines, fees and document expiry.
+
+295
+00:31:55,463 --> 00:32:00,666
+Review them against firm practice rather than accepting illustrative defaults blindly.
+
+296
+00:32:01,016 --> 00:32:10,404
+Automation settings control actions such as creating a next hearing, updating invoice status, adding timeline entries and suggesting tasks.
+
+297
+00:32:10,754 --> 00:32:14,193
+Task suggestions still require confirmation.
+
+298
+00:32:14,543 --> 00:32:20,501
+In-app and permitted desktop notifications depend on the application and browser being active.
+
+299
+00:32:20,851 --> 00:32:31,788
+There is no guaranteed always-on reminder service after ACMS is closed, and email or WhatsApp composer links do not provide automated background notifications.
+
+300
+00:32:33,500 --> 00:32:38,674
+Use Lists to maintain configurable categories and other dropdown values.
+
+301
+00:32:39,024 --> 00:32:42,622
+Consider existing records before removing a value.
+
+302
+00:32:42,972 --> 00:32:49,011
+AI and OCR settings show local engine availability and optional provider configuration.
+
+303
+00:32:49,361 --> 00:32:57,838
+Do not enter confidential data into an unapproved provider; keep keys in the configured environment variable rather than workbook notes.
+
+304
+00:32:58,188 --> 00:33:03,612
+Audit Log can be filtered by entity and record to investigate changes or access.
+
+305
+00:33:03,962 --> 00:33:14,104
+It is useful operational history, not a tamper-proof external compliance ledger, because the workbook itself remains editable by people with direct access.
+
+306
+00:33:15,900 --> 00:33:22,693
+A complete backup must include the workbook, original linked documents and the settings needed to reopen them.
+
+307
+00:33:23,043 --> 00:33:30,161
+Generated Word documents, client exports and text caches can also contain confidential information.
+
+308
+00:33:30,511 --> 00:33:35,500
+Protect backups with access controls and encryption appropriate to your firm.
+
+309
+00:33:35,850 --> 00:33:44,602
+Test recovery into a separate folder, check document paths and verify representative clients, cases, hearings and balances.
+
+310
+00:33:44,952 --> 00:33:48,636
+Avoid overwriting a live workbook to test a restore.
+
+311
+00:33:48,986 --> 00:33:56,844
+Workbook records are not automatically encrypted at rest by ACMS, so device and storage protections are essential.
+
+312
+00:33:58,700 --> 00:34:05,603
+If a save fails, read the displayed error, correct the specific issue and verify the record afterward.
+
+313
+00:34:05,953 --> 00:34:14,966
+Common causes include a workbook locked by another application, an unwritable folder, a moved linked document or invalid field values.
+
+314
+00:34:15,316 --> 00:34:18,435
+Refresh after external workbook edits.
+
+315
+00:34:18,785 --> 00:34:25,713
+For OCR problems, inspect the original image, recognition language and configured engine.
+
+316
+00:34:26,063 --> 00:34:31,447
+Avoid sharing real client workbooks or full document text in support messages.
+
+317
+00:34:31,797 --> 00:34:35,510
+Reproduce problems with synthetic data where possible.
+
+318
+00:34:35,860 --> 00:34:42,588
+Installing a compiled release should not require sharing the source project or internal package-mirror settings.
+
+319
+00:34:44,300 --> 00:34:52,398
+For recipients, distribute the verified compiled release archive, not the development folder or your personal workbook.
+
+320
+00:34:52,748 --> 00:35:01,720
+Each build reserves a new version: the patch number advances automatically unless the maintainer selects a higher major, minor and patch version.
+
+321
+00:35:02,070 --> 00:35:08,469
+The version appears in the application header, Windows executable properties and archive filename.
+
+322
+00:35:08,819 --> 00:35:14,262
+Failed build attempts also consume their reserved number to prevent accidental reuse.
+
+323
+00:35:14,612 --> 00:35:19,081
+A new profile starts with workbook setup and no practice data.
+
+324
+00:35:19,431 --> 00:35:23,434
+Updating an existing installation preserves its user data.
+
+325
+00:35:23,784 --> 00:35:28,633
+Bundling removes loose source files but does not prevent reverse engineering.
+
+326
+00:35:30,500 --> 00:35:34,749
+Practice in a disposable workbook before introducing live data.
+
+327
+00:35:35,099 --> 00:35:41,892
+Create a fictional client and case, schedule a hearing and record its outcome with a verified next date.
+
+328
+00:35:42,242 --> 00:35:47,925
+Link a synthetic order, inspect text extraction and review one suggested task.
+
+329
+00:35:48,275 --> 00:35:53,424
+Create an illustrative invoice and partial payment, then confirm the balance.
+
+330
+00:35:53,774 --> 00:35:59,332
+Draft a client update, approve it and inspect the client preview before exporting.
+
+331
+00:35:59,682 --> 00:36:02,611
+Review the timeline and audit entries.
+
+332
+00:36:02,961 --> 00:36:08,864
+Finally reopen the workbook and confirm that the records persisted and the linked files remain available.
+
+333
+00:36:10,700 --> 00:36:20,623
+At the end of the day, reconcile hearing outcomes and next dates, assign outstanding work, record payments and check unresolved document requests.
+
+334
+00:36:20,973 --> 00:36:26,736
+Review newly shared documents and approved updates, then make sure backups are current.
+
+335
+00:36:27,086 --> 00:36:41,703
+Before operational deployment, separately assess authentication, encryption, recovery, confidentiality and compliance requirements; this local implementation does not supply every control in a hosted legal-practice platform.
+
+336
+00:36:42,053 --> 00:36:46,951
+ACMS is a tool for organizing information and reviewed workflows.
+
+337
+00:36:47,301 --> 00:36:53,484
+Professional judgment, authoritative court records and advocate verification remain essential.
+
+338
+00:36:53,834 --> 00:36:57,658
+This completes the detailed ACMS training course.

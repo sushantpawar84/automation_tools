@@ -24,7 +24,8 @@ export interface PathCond {
 }
 
 export type Effect =
-  | { k: 'status'; constant: string; code?: string; via?: string; file: string; line: number; snippet: string }
+  /** `label` is the code's meaning when declared next to it (e.g. SUCCESS for ResponseStatus.USR_0001). */
+  | { k: 'status'; constant: string; code?: string; via?: string; label?: string; file: string; line: number; snippet: string }
   | { k: 'fault'; exception: string; httpStatus?: string; via?: string; file: string; line: number; snippet: string }
   | { k: 'http'; status: string; file: string; line: number; snippet: string }
   | { k: 'return'; value: string; file: string; line: number; snippet: string }
@@ -90,7 +91,7 @@ const NOISE_CALLS = new Set(['println', 'printStackTrace', 'debug', 'info', 'war
 /** Infrastructure whose internals are outcomes or plumbing, not business logic worth testing. */
 const PLUMBING_RECEIVER = /(StatusMapper|StatusWrapper|ResponseUtil|CGlobal|CHomeStore|PortableRemoteObject|CCashEdgeProperty|messageLog|EALLog\w*|ServiceLogUtils|EAMLoggingUtils|WSException|WebServiceException)\b/;
 const STATUS_CALL = /(getSingleStatus|getStatus|getInstance|setStatus\w*|addStatus|createStatus|buildStatus|setError\w*)\s*\(/;
-const STATUS_CONST = /\b((?:[A-Z][\w]*\.)?(?:CEBEAN_[A-Z0-9_]+|StatusWrapper\s*\.\s*[A-Z][A-Z0-9_]+))\b/;
+const STATUS_CONST = /\b((?:[A-Z][\w]*\.)?(?:CEBEAN_[A-Z0-9_]+|StatusWrapper\s*\.\s*[A-Z][A-Z0-9_]+)|ResponseStatus\s*\.\s*[A-Z][A-Z0-9_]+)\b/;
 
 export class DeepAnalyzer {
   private readonly project: JavaProject;
@@ -643,8 +644,8 @@ export class DeepAnalyzer {
     const m = text.match(STATUS_CONST);
     if (!m) return undefined;
     const constant = m[1].replace(/\s+/g, '');
-    const { code, via } = await this.status.codeFor(constant);
-    return { k: 'status', constant: constant.split('.').pop()!, code, via, ...this.where(ctx, pos) };
+    const { code, via, label } = await this.status.codeFor(constant, ctx.ref.file);
+    return { k: 'status', constant: constant.split('.').pop()!, code, via, label, ...this.where(ctx, pos) };
   }
 
   private httpEffect(text: string, ctx: Ctx, pos: number): Effect | undefined {

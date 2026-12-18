@@ -1,35 +1,25 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useMemo, useState } from 'react';
-import type { Project, TestCase, TestCaseFile, TestCaseFileInfo } from '../../../shared/types.ts';
+import type { Project, TestCase, TestCaseFile } from '../../../shared/types.ts';
 import { readinessProblems, validateCase } from '../../../shared/validation.ts';
-import { api, ApiError, downloadText, newId, readFileText } from '../api.ts';
+import { api, downloadText, newId, readFileText } from '../api.ts';
 import { CaseDialog } from '../components/CaseDialog.tsx';
 import { Badge, Card, Empty, Help, ScrollRegion, Spinner } from '../components/ui.tsx';
-import { canPickLocation, libraryNameFrom, pickSaveLocation, writeToHandle, type SaveHandle } from '../fileSave.ts';
+import { canPickLocation, displayName, openFromLocation, parseJsonFile, saveToLocation, writeToHandle, type FileHandle } from '../fileSave.ts';
 import { serviceLabel, useApp } from '../state.tsx';
 import { mergeCases, newCaseFor, useWorkingSetActions } from '../workingSet.ts';
 
 export function TestCasesPage() {
   const app = useApp();
-  const { services, working, setWorking, updateCases, notify, choose, confirm, prompt, navigate } = app;
+  const { services, working, setWorking, updateCases, notify, confirm, prompt, navigate, library, saveToLibrary, openLibraryItem, removeLibraryItem } = app;
   const { switchService } = useWorkingSetActions();
-  const [files, setFiles] = useState<TestCaseFileInfo[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const service = services.find((s) => s.id === working.serviceId);
-
-  const loadFiles = async (serviceId: string | undefined) => {
-    if (!serviceId) return setFiles([]);
-    try {
-      setFiles(await api.get<TestCaseFileInfo[]>(`/api/testcases?serviceId=${encodeURIComponent(serviceId)}`));
-    } catch (e) {
-      notify('error', (e as Error).message);
-    }
-  };
-  useEffect(() => {
-    void loadFiles(working.serviceId);
-  }, [working.serviceId]);
+  const linkedItem = library.items.find((i) => i.id === working.libraryId);
+  const libraryCurrent = useMemo(() => !!linkedItem && (linkedItem.cases === working.cases || JSON.stringify(linkedItem.cases) === JSON.stringify(working.cases)), [linkedItem, working.cases]);
+  const defaultLibraryName = () => linkedItem?.name ?? working.fileName ?? `${service?.name ?? 'Service'} tests`;
 
   useEffect(() => {
     if (selectedId && !working.cases.some((c) => c.id === selectedId)) setSelectedId(undefined);
@@ -37,14 +27,28 @@ export function TestCasesPage() {
 
   const selected = working.cases.find((c) => c.id === selectedId);
 
-  const openFile = async (name: string, force = false) => {
-    if (!force && working.dirty && !(await confirm('Discard unsaved changes?', 'Opening another file will discard your unsaved changes.', 'Discard and open', true))) return;
+  /** Opens a test-case file from the user's computer as the open cases of its service, and keeps a copy in the Studio Library. */
+  const openFile = async () => {
+    let picked: Awaited<ReturnType<typeof openFromLocation>>;
+    try {
+      picked = await openFromLocation('testcases');
+    } catch (e) {
+      return notify('error', `Could not open the file: ${(e as Error).message}`);
+    }
+    if (!picked) return;
     setBusy(true);
     try {
-      const { file, revision } = await api.get<{ file: TestCaseFile; revision: string }>(`/api/testcases/${encodeURIComponent(name)}`);
-      setWorking({ serviceId: file.serviceId, fileName: name, revision, cases: file.cases, dirty: false });
+      const data = parseJsonFile(picked.text, picked.name) as Partial<TestCaseFile>;
+      const target = services.find((s) => s.id === data?.serviceId) ?? service;
+      if (!target) throw new Error(`“${picked.name}” belongs to a service that is not imported. Choose the service above first, then open the file again.`);
+      const r = await api.post<{ cases: TestCase[]; issues: string[] }>('/api/testcases/validate', { serviceId: target.id, content: picked.text });
+      if (library.sets[target.id]?.dirty && !(await confirm('Discard unsaved changes?', `“${target.name}” has unsaved test-case changes. Opening “${picked.name}” replaces them.`, 'Discard and open', true))) return;
+      const name = displayName(picked.name);
+      setWorking({ serviceId: target.id, fileName: name, handle: picked.handle, cases: r.cases, baseline: r.cases, dirty: false });
+      saveToLibrary({ name, serviceId: target.id, cases: r.cases });
       setSelectedId(undefined);
-      notify('info', `Opened “${name}” (${file.cases.length} test cases).`);
+      if (r.issues.length) notify('warning', `Opened “${picked.name}” with ${r.issues.length} issue(s): ${r.issues.join(' ')}`);
+      else notify('info', `Opened “${picked.name}” (${r.cases.length} test cases); also saved in the Studio Library.`);
     } catch (e) {
       notify('error', (e as Error).message);
     } finally {
@@ -52,7 +56,25 @@ export function TestCasesPage() {
     }
   };
 
-  const fileData = (name: string, cases: TestCase[] = working.cases): TestCaseFile => ({ schemaVersion: 1, name, serviceId: service!.id, serviceName: service!.name, cases });
+  /** Saves the open cases in the Studio Library: to their library item, or under a name the user chooses. */
+  const saveInLibrary = async () => {
+    if (!service) return;
+    let name = linkedItem?.name;
+    if (!name) {
+      const answer = await prompt('Save in Studio Library', 'The test cases are kept in the Studio Library until you sign out and can be used in workflows. Use Save to keep them in a file.', 'Name', defaultLibraryName(), 'Save');
+      name = answer?.trim();
+      if (!name) return;
+    }
+    saveToLibrary({ name, serviceId: service.id, cases: working.cases });
+    notify('success', `Saved ${working.cases.length} test case(s) in the Studio Library as “${name}”.`);
+  };
+
+  /** Keeps the linked Studio Library item in step with what was written to a file. */
+  const syncLibrary = (cases: TestCase[]) => {
+    if (service && linkedItem) saveToLibrary({ name: linkedItem.name, serviceId: service.id, cases });
+  };
+
+  const fileData = (name: string, cases: TestCase[] = working.cases): TestCaseFile => ({ schemaVersion: 1, name, serviceId: service!.id, serviceName: service!.name, savedAt: new Date().toISOString(), cases });
 
   /**
    * Cases written by Save as / Export: the ticked cases (in execution order) when any are ticked, otherwise all.
@@ -73,76 +95,28 @@ export function TestCasesPage() {
   };
 
   /** Marks the saved snapshot clean, but keeps edits made while the save was in progress marked as unsaved. */
-  const markSaved = (savedCases: TestCase[], fileName: string, revision: string, handle?: SaveHandle | null) =>
-    setWorking((w) => ({ ...w, fileName, revision, handle: handle === undefined ? w.handle : (handle ?? undefined), dirty: w.cases !== savedCases }));
-
-  /** Writes to the studio library, asking before an existing file is replaced. Returns undefined when the user declines. */
-  const saveToLibrary = async (name: string, data: TestCaseFile): Promise<{ name: string; revision: string } | undefined> => {
-    try {
-      return await api.post<{ name: string; revision: string }>('/api/testcases', { name, file: data });
-    } catch (e) {
-      if (!(e instanceof ApiError && e.status === 409)) throw e;
-      if (!(await confirm('Replace existing file?', `A file named “${name}” already exists in the studio library. Replace it with these test cases?`, 'Replace file', true))) return undefined;
-      return api.post<{ name: string; revision: string }>('/api/testcases', { name, file: data, overwrite: true });
-    }
-  };
+  const markSaved = (savedCases: TestCase[], fileName: string, handle?: FileHandle) =>
+    setWorking((w) => ({ ...w, fileName, handle, baseline: savedCases, dirty: w.cases !== savedCases }));
 
   const saveAs = async (all = false): Promise<void> => {
     if (!service) return;
     const { cases, partial, droppedDeps } = scope(all);
-    const suggested = working.fileName ? `${working.fileName} copy` : `${service.name.replace(/[^A-Za-z0-9 _.-]+/g, '-').replace(/^-+/, '').slice(0, 50) || 'service'} tests`;
-    const what = partial ? `the ${cases.length} selected test case(s)` : `all ${cases.length} test case(s)`;
-    const where = await choose(
-      'Save as',
-      <>
-        <p>Save {what} to a new file. The currently open file is not changed.{partial ? '' : ' Tick cases first to save only those.'}</p>
-        <p className="muted">
-          <strong>Studio library</strong> keeps the file in the studio’s data folder. <strong>Choose location…</strong> lets you pick a folder on this computer; a copy is also kept in the
-          studio library so the file can be reopened, run and used in workflows.{canPickLocation() ? '' : ' (This browser cannot open a Save dialog; the file is downloaded instead.)'}
-        </p>
-      </>,
-      [
-        { value: 'cancel', label: 'Cancel', variant: 'secondary' },
-        { value: 'pick', label: 'Choose location…', variant: 'secondary' },
-        { value: 'library', label: 'Studio library', variant: 'primary' },
-      ],
-    );
-    if (!where || where === 'cancel') return;
-
-    let name: string | null;
-    let handle: SaveHandle | undefined;
-    if (where === 'pick' && canPickLocation()) {
-      try {
-        handle = await pickSaveLocation(suggested);
-      } catch (e) {
-        notify('error', `Could not open the Save dialog: ${(e as Error).message}`);
-        return;
-      }
-      if (!handle) return;
-      name = libraryNameFrom(handle.name);
-    } else {
-      name = await prompt('Save as', where === 'pick' ? 'Enter a file name. The file is downloaded and a copy is kept in the studio library.' : `Save ${what} to a new file in the studio library.`, 'File name', suggested, 'Save');
-      if (!name) return;
-    }
-
+    const suggested = working.fileName ? `${working.fileName}${partial ? ' selected' : ' copy'}` : `${service.name.replace(/[^A-Za-z0-9 _.-]+/g, '-').replace(/^-+/, '').slice(0, 50) || 'service'} tests`;
     setBusy(true);
     try {
-      const data = fileData(name, cases);
-      if (handle) await writeToHandle(handle, JSON.stringify(data, null, 2));
-      else if (where === 'pick') downloadText(`${name}.json`, JSON.stringify(data, null, 2));
-      const res = await saveToLibrary(name, data);
+      const name = displayName(suggested);
+      const res = await saveToLocation('testcases', suggested, JSON.stringify(fileData(name, cases), null, 2));
       if (!res) return;
-      const place = handle ? `“${handle.name}” (chosen location) and the studio library as “${res.name}”` : where === 'pick' ? `your downloads and the studio library as “${res.name}”` : `“${res.name}”`;
+      const place = res.handle ? `“${res.name}”` : `“${res.name}” (downloaded; this browser cannot choose a location)`;
       const deps = droppedDeps ? ` ${droppedDeps} dependency link(s) to cases that were not selected were removed in the new file.` : '';
-      if (partial) {
-        notify('success', `Saved ${cases.length} selected test case(s) to ${place}. The open file is unchanged.${deps}`);
-      } else {
-        markSaved(working.cases, res.name, res.revision, handle ?? null);
-        notify('success', `Saved to ${place}. You are now editing this file; the previous file is unchanged.`);
+      if (partial) notify('success', `Saved ${cases.length} selected test case(s) to ${place}. The open cases are unchanged.${deps}`);
+      else {
+        markSaved(working.cases, displayName(res.name), res.handle);
+        syncLibrary(working.cases);
+        notify('success', `Saved ${cases.length} test case(s) to ${place}.`);
       }
-      await loadFiles(service.id);
     } catch (e) {
-      notify('error', (e as Error).message);
+      notify('error', `Could not save the file: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -155,55 +129,33 @@ export function TestCasesPage() {
     notify('info', `Exported ${partial ? `${cases.length} selected` : `all ${cases.length}`} test case(s).`);
   };
 
+  /** Writes back to the file that was opened or last saved; asks for a location when there is none. */
   const save = async (): Promise<void> => {
     if (!service) return;
-    if (!working.fileName) return saveAs(true);
-    const fileName = working.fileName;
+    if (!working.handle || !working.fileName) return saveAs(true);
     const snapshot = working.cases;
     setBusy(true);
     try {
-      const put = (overwrite: boolean) => api.put<{ revision: string }>(`/api/testcases/${encodeURIComponent(fileName)}`, { file: fileData(fileName), baseRevision: working.revision, overwrite });
-      let res: { revision: string };
-      try {
-        res = await put(false);
-      } catch (e) {
-        if (!(e instanceof ApiError && e.status === 409)) throw e;
-        const answer = await choose('File changed elsewhere', `“${fileName}” was modified after you opened it. What would you like to do?`, [
-          { value: 'cancel', label: 'Cancel', variant: 'secondary' },
-          { value: 'reload', label: 'Reload file (discard mine)', variant: 'secondary' },
-          { value: 'saveas', label: 'Save mine as a new file', variant: 'primary' },
-          { value: 'overwrite', label: 'Overwrite with mine', variant: 'danger' },
-        ]);
-        if (answer === 'reload') {
-          setBusy(false);
-          return openFile(fileName, true);
-        }
-        if (answer === 'saveas') {
-          setBusy(false);
-          return saveAs(true);
-        }
-        if (answer !== 'overwrite') return;
-        res = await put(true);
-      }
-      markSaved(snapshot, fileName, res.revision);
-      let extra = '';
-      if (working.handle) {
-        try {
-          await writeToHandle(working.handle, JSON.stringify(fileData(fileName, snapshot), null, 2));
-          extra = ` and “${working.handle.name}” (chosen location)`;
-        } catch (e) {
-          notify('warning', `Saved to the studio library, but writing “${working.handle.name}” failed: ${(e as Error).message}. Use Save as… to choose the location again.`);
-        }
-      }
-      notify('success', `Saved ${snapshot.length} test case(s) to “${fileName}”${extra}.`);
-      await loadFiles(service.id);
+      await writeToHandle(working.handle, JSON.stringify(fileData(working.fileName, snapshot), null, 2));
+      markSaved(snapshot, working.fileName, working.handle);
+      syncLibrary(snapshot);
+      notify('success', `Saved ${snapshot.length} test case(s) to “${working.handle.name}”.`);
     } catch (e) {
-      notify('error', (e as Error).message);
+      notify('error', `Could not write “${working.handle.name}”: ${(e as Error).message}. Use Save as… to choose a location again.`);
     } finally {
       setBusy(false);
     }
   };
 
+  /** Returns to the cases as they were last opened or saved. */
+  const discard = async () => {
+    const back = working.baseline ?? [];
+    const what = working.fileName ? `the cases as last opened or saved (“${working.fileName}”, ${back.length} case(s))` : 'an empty list (the cases were never saved)';
+    if (!(await confirm('Discard changes?', `All unsaved changes are lost and you return to ${what}.`, 'Discard changes', true))) return;
+    setWorking((w) => ({ ...w, cases: w.baseline ?? [], dirty: false }));
+    setSelectedId(undefined);
+    notify('info', 'Unsaved changes were discarded.');
+  };
   const addCase = () => {
     if (!service) return;
     const tc = newCaseFor(service, service.operations[0]);
@@ -236,6 +188,30 @@ export function TestCasesPage() {
   };
 
   const enabledCount = working.cases.filter((c) => c.enabled).length;
+  const libraryItems = [...library.items].sort((a, b) => a.name.localeCompare(b.name));
+
+  const openItem = async (id: string) => {
+    const item = library.items.find((i) => i.id === id);
+    if (!item) return;
+    const open = library.sets[item.serviceId];
+    if (open?.dirty && open.libraryId !== id && !(await confirm('Discard unsaved changes?', `The open test cases of this service have unsaved changes. Opening “${item.name}” replaces them.`, 'Discard and open', true))) return;
+    openLibraryItem(id);
+    setSelectedId(undefined);
+  };
+
+  const removeItem = async (id: string, name: string) => {
+    if (!(await confirm('Remove from the Studio Library?', `“${name}” is removed from the Studio Library. The open test cases and saved files are not affected.`, 'Remove', true))) return;
+    removeLibraryItem(id);
+  };
+
+  /** Imported cases are appended to the open cases, which are then saved in the Studio Library by default. */
+  const importCases = (cases: TestCase[]) => {
+    if (!service) return;
+    const merged = mergeCases(working.cases, cases);
+    setWorking((w) => ({ ...w, cases: merged, dirty: true }));
+    saveToLibrary({ name: defaultLibraryName(), serviceId: service.id, cases: merged });
+    setImportOpen(false);
+  };
 
   // ---- bulk selection / mark ready ---------------------------------------------
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -292,7 +268,7 @@ export function TestCasesPage() {
     <>
       <div className="page-head">
         <h1>Test cases</h1>
-        <p className="lead">Create, order, enable and save the test cases for one service. Changes are only written when you click <strong>Save</strong>.</p>
+        <p className="lead">Create, order, enable and save the test cases for one service. Open test cases are kept for this session (until you sign out). <strong>Save in Studio Library</strong> keeps a named copy that workflows can use (opened and imported files are saved there automatically); <strong>Save</strong> writes the cases to a file on your computer.</p>
       </div>
 
       <Card>
@@ -304,23 +280,18 @@ export function TestCasesPage() {
               {services.map((s) => <option key={s.id} value={s.id}>{serviceLabel(s)}</option>)}
             </select>
           </div>
-          {service && (
-            <div className="field inline grow">
-              <label htmlFor="tc-file">Test-case file</label>
-              <select id="tc-file" value={working.fileName ?? ''} onChange={(e) => e.target.value && void openFile(e.target.value)}>
-                <option value="">{working.fileName ? '' : '(new, not yet saved)'}</option>
-                {files.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.caseCount})</option>)}
-              </select>
-            </div>
-          )}
+          <button type="button" className="btn secondary" disabled={busy} onClick={() => void openFile()}>📂 Open file…</button>
         </div>
         {service && (
           <div className="file-status" aria-live="polite">
             <span>
               File: <strong>{working.fileName ?? 'not saved yet'}</strong>
-              {working.handle && <small className="muted"> · also saved to “{working.handle.name}” on this computer</small>}
+              {working.fileName && !working.handle && <small className="muted"> · Save asks for a location</small>}
             </span>
             {working.dirty ? <Badge tone="warn">● Unsaved changes</Badge> : working.fileName ? <Badge tone="good">✓ Saved</Badge> : null}
+            <span className="library-status">
+              Studio Library: {linkedItem ? <><strong>{linkedItem.name}</strong> {libraryCurrent ? <Badge tone="good">✓ up to date</Badge> : <Badge tone="warn">older copy</Badge>}</> : <span className="muted">not saved</span>}
+            </span>
             <span className="muted">{working.cases.length} case(s), {enabledCount} enabled</span>
           </div>
         )}
@@ -331,18 +302,46 @@ export function TestCasesPage() {
             <button type="button" className="btn secondary" onClick={() => navigate('generate')}>Generate from code</button>
             <span className="spacer" />
             <button type="button" className="btn primary" disabled={busy || (!working.dirty && !!working.fileName) || working.cases.length === 0} onClick={() => void save()}>Save</button>
+            <button type="button" className="btn secondary" disabled={busy || working.cases.length === 0 || libraryCurrent} onClick={() => void saveInLibrary()}>💾 Save in Studio Library</button>
+            <button type="button" className="btn danger-outline" disabled={busy || !working.dirty} onClick={() => void discard()}>Discard changes</button>
             <button type="button" className="btn secondary" disabled={busy || working.cases.length === 0} onClick={() => void saveAs()}>{checked.size ? `Save selected as… (${checked.size})` : 'Save as…'}</button>
             <button type="button" className="btn secondary" disabled={working.cases.length === 0} onClick={exportCases}>{checked.size ? `Export selected (${checked.size})` : 'Export'}</button>
+            <button type="button" className="btn secondary" disabled={working.cases.length === 0} onClick={() => navigate('run')}>{working.dirty || !working.fileName ? '▶ Run without saving' : '▶ Run'}</button>
             {busy && <Spinner label="Working…" />}
           </div>
         )}
+        {service && !canPickLocation() && <p className="muted">This browser cannot show a Save dialog: files are downloaded to your Downloads folder instead.</p>}
       </Card>
+
+      {libraryItems.length > 0 && (
+        <Card title={`Studio Library (${libraryItems.length})`} id="library-title">
+          <Help>Test cases saved in this session with <strong>Save in Studio Library</strong> or opened/imported from files. Workflows can use them. The Studio Library is cleared when you sign out; use <strong>Save</strong> to keep test cases in a file.</Help>
+          <ul className="library-list" aria-label="Studio Library">
+            {libraryItems.map((item) => {
+              const svc = services.find((s) => s.id === item.serviceId);
+              const isOpen = item.id === working.libraryId && item.serviceId === working.serviceId;
+              return (
+                <li key={item.id} className={`library-item ${isOpen ? 'selected' : ''}`}>
+                  <span className="library-name">
+                    <strong>{item.name}</strong>
+                    <small className="muted">{svc ? serviceLabel(svc) : 'Service no longer imported'} · {item.cases.length} case(s) · saved {new Date(item.savedAt).toLocaleTimeString()}</small>
+                  </span>
+                  <span className="row-actions">
+                    {isOpen ? <Badge tone="info">Open</Badge> : <button type="button" className="btn small secondary" disabled={!svc} onClick={() => void openItem(item.id)} aria-label={`Open ${item.name} from the Studio Library`}>Open</button>}
+                    <button type="button" className="btn small danger-outline" onClick={() => void removeItem(item.id, item.name)} aria-label={`Remove ${item.name} from the Studio Library`}>Remove</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       {!service ? (
         <Empty>Choose a service above to start. Test cases always belong to one service.</Empty>
       ) : (
         <>
-          {importOpen && <ImportPanel serviceId={service.id} onClose={() => setImportOpen(false)} onImport={(cases) => { updateCases((cs) => mergeCases(cs, cases)); setImportOpen(false); }} />}
+          {importOpen && <ImportPanel serviceId={service.id} onClose={() => setImportOpen(false)} onImport={importCases} />}
           <Card title={`Execution order (${working.cases.length})`} id="order-title" actions={
             working.cases.length > 0 && (
               <>

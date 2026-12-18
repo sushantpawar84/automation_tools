@@ -20,6 +20,7 @@
     "admin:reset": "node server/reset-admin.ts",
     "test:unit": "node --test tests/unit/core.test.ts tests/unit/deep.test.ts tests/unit/users.test.ts",
     "test:e2e": "playwright test",
+    "test:e2e:sanity": "playwright test --grep @sanity",
     "test": "npm run build && npm run test:unit && npm run test:e2e"
   },
   "dependencies": {

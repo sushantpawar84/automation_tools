@@ -26,7 +26,8 @@ const baseWorkspaceRoot = path.resolve(projectRoot, process.env.STS_WORKSPACE_RO
 export const config = {
   projectRoot,
   port: int(process.env.STS_PORT, 4173),
-  host: process.env.STS_HOST ?? '127.0.0.1',
+  /** `0.0.0.0` accepts connections from other machines; set STS_HOST=127.0.0.1 to restrict to this machine. */
+  host: process.env.STS_HOST ?? '0.0.0.0',
   dataDir: path.resolve(projectRoot, process.env.STS_DATA_DIR ?? 'data'),
   distDir: path.resolve(projectRoot, 'dist'),
   /** Hosts the studio may call; `*` (the default) allows every domain and IP address. */

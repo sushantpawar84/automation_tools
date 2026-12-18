@@ -16,3 +16,7 @@
 .statusList label{display:flex;gap:8px;align-items:center;border:1px solid #d5dde7;border-radius:8px;padding:9px;cursor:pointer;font-weight:600}
 .statusList input{width:auto;margin:0}
 .statusList label.current{border-color:var(--blue);background:#eef5fc}
+.dayNav{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-bottom:12px}
+.dayNav b{min-width:220px;text-align:center;color:var(--navy)}
+.dayNav .btn{padding:4px 12px;font-size:18px;font-weight:700;line-height:1.2}
+.dayNav .btn:disabled{opacity:.4;cursor:default}

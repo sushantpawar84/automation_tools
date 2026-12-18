@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { SessionInfo, UserInfo } from '../../shared/types.ts';
 import { api, AUTH_EVENT, getActAs, setActAs } from './api.ts';
+import { clearStudioLibrary } from './state.tsx';
 
 interface Session {
   user: UserInfo;
@@ -22,8 +23,8 @@ export function useSession(): Session {
   return s;
 }
 
-/** Shows the sign-in or password-change screen until the user is fully signed in, then renders `children(ownerId)`. */
-export function SessionGate({ children }: { children: (ownerId: string) => ReactNode }) {
+/** Shows the sign-in or password-change screen until the user is fully signed in, then renders `children(ownerId, userId)`. */
+export function SessionGate({ children }: { children: (ownerId: string, userId: string) => ReactNode }) {
   const [state, setState] = useState<{ status: 'loading' } | { status: 'signedOut' } | { status: 'signedIn'; info: SessionInfo }>({ status: 'loading' });
   const [message, setMessage] = useState<string>();
 
@@ -58,6 +59,7 @@ export function SessionGate({ children }: { children: (ownerId: string) => React
   const signOut = useCallback(async () => {
     await api.post('/api/auth/logout').catch(() => undefined);
     setActAs(undefined);
+    clearStudioLibrary();
     setMessage('You have signed out.');
     setState({ status: 'signedOut' });
   }, []);
@@ -75,9 +77,11 @@ export function SessionGate({ children }: { children: (ownerId: string) => React
     return (
       <SignIn
         message={message}
-        onSignedIn={async () => {
+        onSignedIn={async (userId) => {
           setMessage(undefined);
           setActAs(undefined);
+          // Another user's Studio Library must never show up in this tab.
+          clearStudioLibrary(userId);
           await refresh();
         }}
       />
@@ -96,7 +100,7 @@ export function SessionGate({ children }: { children: (ownerId: string) => React
   }
   const owner = actingAs ?? user;
   const value: Session = { user, owner, actingAs, isAdmin: user.role === 'admin', signOut, actAs, refresh };
-  return <SessionCtx.Provider value={value}>{children(owner.id)}</SessionCtx.Provider>;
+  return <SessionCtx.Provider value={value}>{children(owner.id, user.id)}</SessionCtx.Provider>;
 }
 
 function Brand() {
@@ -108,7 +112,7 @@ function Brand() {
   );
 }
 
-function SignIn({ message, onSignedIn }: { message?: string; onSignedIn: () => Promise<void> }) {
+function SignIn({ message, onSignedIn }: { message?: string; onSignedIn: (userId: string) => Promise<void> }) {
   const uid = useId();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -124,8 +128,8 @@ function SignIn({ message, onSignedIn }: { message?: string; onSignedIn: () => P
     setBusy(true);
     setError(undefined);
     try {
-      await api.post('/api/auth/login', { username, password });
-      await onSignedIn();
+      const { user } = await api.post<SessionInfo>('/api/auth/login', { username, password });
+      await onSignedIn(user.id);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

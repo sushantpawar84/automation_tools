@@ -5,8 +5,7 @@
 let commentTaskId = null;
 
 function openComments(taskId) {
-  const task = data.today.find(t => String(t['Task ID']) === taskId) ||
-               data.available.find(t => String(t['Task ID']) === taskId);
+  const task = [...data.today, ...data.available, ...Object.values(data.plan).flat()].find(t => String(t['Task ID']) === taskId);
   if (!task) return;
   
   _displayTaskComments(taskId, task['Task / Outcome'], task['Closure Evidence / Notes']);
@@ -70,7 +69,7 @@ function _displayTaskComments(taskId, taskTitle, notes) {
 }
 
 function openCompleteWithComment(taskId) {
-  const task = data.today.find(t => String(t['Task ID']) === taskId);
+  const task = viewTasks().find(t => String(t['Task ID']) === taskId);
   if (!task) return;
   
   commentTaskId = taskId;

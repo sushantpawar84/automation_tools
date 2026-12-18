@@ -3,7 +3,7 @@
 """Create task and Edit task. Everything is validated before the first cell is written,
 and a failure while writing is rolled back, so the workbook is never left half-updated."""
 from datetime import datetime
-from .utils import blank, cell, dt, id_str
+from .utils import blank, cell, dt, id_str, fmt_day
 from .state import state, save_state, unplace, current_day
 from .excel import use_book
 from .layout import check_task_sheet, resolve_layout, read_lists, find_row, ensure_column, remember_columns
@@ -55,7 +55,10 @@ REQUIRED_FIELDS={'Category','Owner','Priority','Source'}
 DATE_FIELDS={'Start Date','Due Date'}
 
 def add_task(d):
-    """Append a task. Everything is validated before the first cell is written; a failure while writing is rolled back."""
+    """Append a task (Status Not Started, a 'Task created on' comment). It joins today's list only when addToToday is
+    set (the default); otherwise it goes to the task list. Everything is validated before the first cell is written;
+    a failure while writing is rolled back."""
+    to_today=d.get('addToToday',True) not in (False,'false','0',0,'',None)
     name=str(d.get('task') or '').strip()
     if not name:raise ValueError(tr('server.task.nameRequired'))
     check_text('Task name',name,500)
@@ -80,12 +83,15 @@ def add_task(d):
         r=first
         while r<=len(rows) and not blank(cell(rows,r,tc)):r+=1
         tid=unique_id(new_id(rows,hr,fields['Task ID']),ids) if 'Task ID' in fields else f'ROW-{r}'
-        values={'Task ID':tid,'Status':'Not Started','Progress %':0,'Last Updated':datetime.now().replace(microsecond=0)}
+        now=datetime.now().replace(microsecond=0)
+        values={'Task ID':tid,'Status':'Not Started','Progress %':0,'Last Updated':now}
         values.update({f:v for f,v in texts.items() if v})
-        values['Start Date']=start or current_day()  # a new task is placed on today's list
+        if start or to_today:values['Start Date']=start or current_day()  # a task added to today starts today
         if due:values['Due Date']=due
         # --- validation done; from here on every change is undone if anything fails ---
         sh.prepare_new_row(r,max(first,r-1),last_col,hr)
+        ensure_column(sh,hr,fields,headers,'Closure Evidence / Notes','Notes',40,created)
+        values['Closure Evidence / Notes']=f'[{now.strftime("%m/%d")} - Not Started] '+tr('server.task.createdComment',date=fmt_day(current_day()))
         if deps:
             ensure_column(sh,hr,fields,headers,'Dependencies','Dependencies',25,created)
             values['Dependencies']=deps
@@ -95,4 +101,5 @@ def add_task(d):
         return id_str(tid)
     tid=use_book(run,write=True)
     remember_columns(created)
-    s=state(); unplace(s,tid); s['today'].append(tid); save_state(s); return tid
+    if to_today:s=state(); unplace(s,tid); s['today'].append(tid); save_state(s)
+    return tid

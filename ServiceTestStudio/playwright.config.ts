@@ -36,6 +36,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         STS_PORT: String(APP_PORT),
+        STS_HOST: '127.0.0.1',
         STS_DATA_DIR: '.e2e-data',
         // 4011 is allowed but nothing listens there, to exercise transport errors.
         STS_ALLOWED_HOSTS: `127.0.0.1:${MOCK_PORT},127.0.0.1:4011`,

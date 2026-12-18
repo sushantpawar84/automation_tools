@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppInfo, Environment, Project, Service, TestCase } from '../../shared/types.ts';
-import { api } from './api.ts';
-import type { SaveHandle } from './fileSave.ts';
+import type { AppInfo, Environment, Project, Service, TestCase, Workflow } from '../../shared/types.ts';
+import { api, newId } from './api.ts';
+import type { FileHandle } from './fileSave.ts';
 
 export type Page = 'home' | 'projects' | 'services' | 'testcases' | 'generate' | 'run' | 'workflows' | 'runworkflow' | 'reports' | 'environments' | 'account' | 'admin';
 
@@ -12,12 +12,84 @@ export interface ServiceRef extends Service {
 
 export interface WorkingSet {
   serviceId?: string;
+  /** Name of the file on the user's computer the cases were opened from or saved to. */
   fileName?: string;
-  revision?: string;
-  /** File on the user's computer chosen with "Save as"; Save writes there as well as to the studio library. */
-  handle?: SaveHandle;
+  /** That file, when the browser can write back to it (Save then needs no dialog). */
+  handle?: FileHandle;
   cases: TestCase[];
+  /** Cases as last opened or saved; "Discard changes" returns to them. */
+  baseline?: TestCase[];
   dirty: boolean;
+  /** Studio Library item these cases were saved to or opened from. */
+  libraryId?: string;
+}
+
+/** A named set of test cases saved in the Studio Library for this session. */
+export interface LibraryItem {
+  id: string;
+  name: string;
+  serviceId: string;
+  cases: TestCase[];
+  savedAt: string;
+}
+
+/** The workflow being edited or run; it lives only in this browser tab until saved to a file. */
+export interface OpenWorkflow {
+  workflow: Workflow;
+  /** JSON of the workflow as last opened or saved ('' when never saved). */
+  saved: string;
+  fileName?: string;
+  handle?: FileHandle;
+}
+
+export const workflowDirty = (o: OpenWorkflow | undefined) => !!o && JSON.stringify(o.workflow) !== o.saved;
+
+/**
+ * Session state of the test cases, kept in the browser tab's session storage (never on the server) and cleared on
+ * sign-out:
+ * - `sets`: the open test cases of every service worked on, so switching services or reloading never loses them;
+ * - `items`: the Studio Library — named test-case sets saved with "Save in Studio Library" (and every opened or
+ *   imported file), which workflows can use. Clicking Save still writes the cases to a file on the user's computer.
+ */
+export interface StudioLibrary {
+  current?: string;
+  sets: Record<string, WorkingSet>;
+  items: LibraryItem[];
+}
+
+export const LIBRARY_PREFIX = 'sts.library.';
+
+const worthKeeping = (w: WorkingSet) => w.cases.length > 0 || !!w.fileName || w.dirty || !!w.libraryId;
+
+function loadLibrary(key: string): StudioLibrary {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as StudioLibrary) : undefined;
+    if (parsed && typeof parsed === 'object' && parsed.sets && typeof parsed.sets === 'object') return { ...parsed, items: Array.isArray(parsed.items) ? parsed.items : [] };
+  } catch {
+    // Unreadable storage starts an empty library.
+  }
+  return { sets: {}, items: [] };
+}
+
+function storeLibrary(key: string, lib: StudioLibrary): void {
+  // File handles cannot be stored; after a reload Save asks for the location again.
+  const sets = Object.fromEntries(Object.entries(lib.sets).filter(([, w]) => worthKeeping(w)).map(([id, w]) => [id, { ...w, handle: undefined }]));
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ current: lib.current, sets, items: lib.items }));
+  } catch {
+    // Storage full or disabled: the library still works in memory for this page.
+  }
+}
+
+/** Removes the Studio Library of every user (on sign-out), or of every user except `keepUserId` (on sign-in). */
+export function clearStudioLibrary(keepUserId?: string): void {
+  try {
+    const keys = Array.from({ length: window.sessionStorage.length }, (_, i) => window.sessionStorage.key(i) ?? '');
+    for (const k of keys) if (k.startsWith(LIBRARY_PREFIX) && (!keepUserId || !k.startsWith(`${LIBRARY_PREFIX}${keepUserId}:`))) window.sessionStorage.removeItem(k);
+  } catch {
+    // Nothing stored.
+  }
 }
 
 export interface Notice {
@@ -56,6 +128,19 @@ interface AppState {
   working: WorkingSet;
   setWorking: (w: WorkingSet | ((prev: WorkingSet) => WorkingSet)) => void;
   updateCases: (fn: (cases: TestCase[]) => TestCase[]) => void;
+  /** Session state of the test cases: open cases per service and the Studio Library (see StudioLibrary). */
+  library: StudioLibrary;
+  /** Makes `serviceId` the open service, restoring its open cases. */
+  selectService: (serviceId: string) => void;
+  /** Saves cases under a name in the Studio Library (replacing an item of the same service and name); returns its id. */
+  saveToLibrary: (entry: { name: string; serviceId: string; cases: TestCase[] }) => string;
+  /** Opens a Studio Library item as the open cases of its service. */
+  openLibraryItem: (id: string) => void;
+  removeLibraryItem: (id: string) => void;
+  /** Number of services whose open cases have changes not saved to a file. */
+  unsavedCount: number;
+  openWorkflow?: OpenWorkflow;
+  setOpenWorkflow: (w: OpenWorkflow | undefined | ((prev: OpenWorkflow | undefined) => OpenWorkflow | undefined)) => void;
   notices: Notice[];
   notify: (kind: Notice['kind'], text: string) => void;
   dismiss: (id: number) => void;
@@ -75,15 +160,23 @@ function parseHash(): { page: Page; param?: string } {
   return { page: PAGES.includes(p as Page) ? (p as Page) : 'home', param: param ? decodeURIComponent(param) : undefined };
 }
 
-export function AppStateProvider({ children }: { children: ReactNode }) {
+export function AppStateProvider({ libraryKey, children }: { libraryKey: string; children: ReactNode }) {
   const [route, setRoute] = useState(parseHash);
   const [info, setInfo] = useState<AppInfo>();
   const [projects, setProjects] = useState<Project[]>([]);
   const [environments, setEnvironments] = useState<Environment[]>([]);
-  const [working, setWorkingState] = useState<WorkingSet>({ cases: [], dirty: false });
+  const [library, setLibrary] = useState<StudioLibrary>(() => loadLibrary(libraryKey));
+  const [openWorkflow, setOpenWorkflow] = useState<OpenWorkflow>();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [dialog, setDialog] = useState<DialogRequest>();
   const noticeId = useRef(0);
+
+  useEffect(() => storeLibrary(libraryKey, library), [libraryKey, library]);
+  const working = useMemo<WorkingSet>(
+    () => (library.current ? library.sets[library.current] ?? { serviceId: library.current, cases: [], dirty: false } : { cases: [], dirty: false }),
+    [library],
+  );
+  const unsavedCount = useMemo(() => Object.values(library.sets).filter((w) => w.dirty).length, [library]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
@@ -91,12 +184,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  const unsaved = unsavedCount > 0 || workflowDirty(openWorkflow);
   useEffect(() => {
-    if (!working.dirty) return;
+    if (!unsaved) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', onUnload);
     return () => window.removeEventListener('beforeunload', onUnload);
-  }, [working.dirty]);
+  }, [unsaved]);
 
   const notify = useCallback((kind: Notice['kind'], text: string) => {
     const id = ++noticeId.current;
@@ -176,8 +270,50 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const services = useMemo<ServiceRef[]>(() => projects.flatMap((p) => p.services.map((s) => ({ ...s, projectName: p.name }))), [projects]);
-  const setWorking = useCallback((w: WorkingSet | ((prev: WorkingSet) => WorkingSet)) => setWorkingState(w), []);
-  const updateCases = useCallback((fn: (cases: TestCase[]) => TestCase[]) => setWorkingState((w) => ({ ...w, cases: fn(w.cases), dirty: true })), []);
+  /** Updates the open working set; when it names another service, that service becomes the open one (others stay in the library). */
+  const setWorking = useCallback(
+    (w: WorkingSet | ((prev: WorkingSet) => WorkingSet)) =>
+      setLibrary((lib) => {
+        const prev = lib.current ? lib.sets[lib.current] ?? { serviceId: lib.current, cases: [], dirty: false } : { cases: [], dirty: false };
+        const next = typeof w === 'function' ? w(prev) : w;
+        const id = next.serviceId ?? lib.current;
+        if (!id) return lib;
+        return { ...lib, current: id, sets: { ...lib.sets, [id]: { ...next, serviceId: id } } };
+      }),
+    [],
+  );
+  const updateCases = useCallback((fn: (cases: TestCase[]) => TestCase[]) => setWorking((w) => ({ ...w, cases: fn(w.cases), dirty: true })), [setWorking]);
+  const selectService = useCallback((serviceId: string) => setLibrary((lib) => (lib.current === serviceId ? lib : { ...lib, current: serviceId })), []);
+  const saveToLibrary = useCallback((entry: { name: string; serviceId: string; cases: TestCase[] }): string => {
+    const name = entry.name.trim();
+    const existing = library.items.find((i) => i.serviceId === entry.serviceId && i.name.toLowerCase() === name.toLowerCase());
+    const id = existing?.id ?? newId();
+    setLibrary((lib) => {
+      const item: LibraryItem = { id, name, serviceId: entry.serviceId, cases: entry.cases, savedAt: new Date().toISOString() };
+      const items = lib.items.some((i) => i.id === id) ? lib.items.map((i) => (i.id === id ? item : i)) : [...lib.items, item];
+      const set = lib.sets[entry.serviceId];
+      return { ...lib, items, sets: set ? { ...lib.sets, [entry.serviceId]: { ...set, libraryId: id } } : lib.sets };
+    });
+    return id;
+  }, [library.items]);
+  const openLibraryItem = useCallback(
+    (id: string) =>
+      setLibrary((lib) => {
+        const item = lib.items.find((i) => i.id === id);
+        if (!item) return lib;
+        return { ...lib, current: item.serviceId, sets: { ...lib.sets, [item.serviceId]: { serviceId: item.serviceId, cases: item.cases, baseline: item.cases, dirty: false, libraryId: id } } };
+      }),
+    [],
+  );
+  const removeLibraryItem = useCallback(
+    (id: string) =>
+      setLibrary((lib) => ({
+        ...lib,
+        items: lib.items.filter((i) => i.id !== id),
+        sets: Object.fromEntries(Object.entries(lib.sets).map(([k, w]) => [k, w.libraryId === id ? { ...w, libraryId: undefined } : w])),
+      })),
+    [],
+  );
 
   const value: AppState = {
     page: route.page,
@@ -194,6 +330,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     working,
     setWorking,
     updateCases,
+    library,
+    selectService,
+    saveToLibrary,
+    openLibraryItem,
+    removeLibraryItem,
+    unsavedCount,
+    openWorkflow,
+    setOpenWorkflow,
     notices,
     notify,
     dismiss,

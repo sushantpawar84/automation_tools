@@ -78,7 +78,7 @@ function rootBindings(method: MethodDecl, protocol: 'SOAP' | 'REST'): Map<string
 function effectLabel(e: Effect): string {
   switch (e.k) {
     case 'status':
-      return `${e.constant.replace(/^CEBEAN_(ERROR_|INFO_)?/, '')}${e.code !== undefined ? ` (StatusCode ${e.code})` : ''}`;
+      return `${e.label ?? e.constant.replace(/^CEBEAN_(ERROR_|INFO_)?/, '')}${e.code !== undefined ? ` (StatusCode ${e.code})` : ''}`;
     case 'fault':
       return `${e.exception}${e.httpStatus ? ` → HTTP ${e.httpStatus}` : ' (fault)'}`;
     case 'http':
@@ -92,6 +92,10 @@ type Observable = Extract<Effect, { k: 'status' | 'fault' | 'http' }>;
 
 function observable(e: Effect | undefined): e is Observable {
   return !!e && (e.k === 'status' || e.k === 'fault' || e.k === 'http');
+}
+
+function isSuccess(e: Effect): e is Extract<Effect, { k: 'status' }> {
+  return e.k === 'status' && (e.label !== undefined ? /^(INFO_)?SUCCESS$/i.test(e.label) : /SUCCESS/.test(e.constant));
 }
 
 function assertionsFor(e: Effect, protocol: 'SOAP' | 'REST', happy?: Effect): { assertions: Assertion[]; note?: string } {
@@ -187,8 +191,23 @@ export async function deepGenerate(
   const started = Date.now();
   const result = await analyzer.analyse(entry.ref, entry.method, rootBindings(entry.method, service.protocol));
 
+  const entryFile = entry.ref.file.src.file;
+  const happy = result.cases
+    .map((c) => ({ c, e: c.effect }))
+    .filter((x): x is { c: AnalyzedCase; e: Extract<Effect, { k: 'status' }> } => isSuccess(x.e))
+    .sort((a, b) => Number(a.e.file !== entryFile) - Number(b.e.file !== entryFile) || a.c.depth - b.c.depth || a.c.conds.length - b.c.conds.length)[0]?.e;
+  // A success set by a nested processor (e.g. CEBEAN_INFO_SUCCESS → 0) is not what this operation returns when the
+  // entry class reports its own success code (e.g. ResponseStatus.USR_0001); nested errors still pass through.
+  const translated = new Map<AnalyzedCase, string>();
+  const cases = result.cases.map((c) => {
+    if (!happy || happy.file !== entryFile || !isSuccess(c.effect) || c.effect.file === entryFile || c.effect.code === happy.code) return c;
+    const t: AnalyzedCase = { ...c, effect: happy };
+    translated.set(t, `The nested ${effectLabel(c.effect)} at ${rel(c.effect.file)}:${c.effect.line} is reported by ${entry.ref.cls.name} as ${effectLabel(happy)}.`);
+    return t;
+  });
+
   // Keep paths with an observable outcome, or entry-level paths that constrain the request.
-  const usable = result.cases.filter((c) => {
+  const usable = cases.filter((c) => {
     if (c.effect.k === 'return' && c.frames.length > 1) return false;
     if (!observable(c.effect) && !(c.frames.length === 1 && c.conds.some((x) => x.constraints.length))) return false;
     return true;
@@ -214,9 +233,6 @@ export async function deepGenerate(
   const ranked = [...groups.values()].sort((a, b) => score(b) - score(a));
   const selected = ranked.slice(0, Math.max(1, opts.maxCases - 1));
 
-  const happy = result.cases
-    .filter((c) => c.effect.k === 'status' && /SUCCESS|INFO_SUCCESS/.test(c.effect.constant))
-    .sort((a, b) => a.depth - b.depth || a.conds.length - b.conds.length)[0]?.effect;
   const example = op.requests.find((r) => r.body.trim())?.body ?? '';
   const callLabel = (c: AnalyzedCase) => c.frames.map((f) => `${f.className}.${f.method}`);
   const statusNote = (e: Effect) => (e.k === 'status' && e.via ? [`${e.constant} → StatusCode ${e.code ?? '?'} (resolved via ${e.via}).`] : e.k === 'fault' && e.via ? [`HTTP status for ${e.exception} resolved via ${e.via}.`] : []);
@@ -251,7 +267,7 @@ export async function deepGenerate(
       evidence,
       generated: {
         confidence,
-        assumptions: [...(note ? [note] : []), ...statusNote(effect), ...preconditions, ...sample.unapplied.map((u) => `Could not set automatically: ${u}`), ...extraSources, ...extraNotes],
+        assumptions: [...(note ? [note] : []), ...statusNote(effect), ...[...new Set(sources.map((s) => translated.get(s)).filter((t): t is string => !!t))].slice(0, 1), ...preconditions, ...sample.unapplied.map((u) => `Could not set automatically: ${u}`), ...extraSources, ...extraNotes],
         variables: sample.variables,
         sampleData: sample.notes,
         callPath: frames,

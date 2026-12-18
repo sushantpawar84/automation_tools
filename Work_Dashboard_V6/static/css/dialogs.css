@@ -17,6 +17,8 @@ dialog::backdrop{background:#001a3a88}
 #selectedFile{word-break:break-all}
 #completedList .card[hidden]{display:none}
 .remForm{display:flex;flex-direction:column;gap:14px}
+.checkRow{display:flex;align-items:center;gap:8px;border:1px solid #d5dde7;border-radius:8px;padding:8px 10px;background:#eef5fc;cursor:pointer}
+.checkRow input{width:auto;margin:0}
 .remNote{background:#fff7e0;color:#7a5200;border-radius:8px;padding:10px 12px;font-size:13px}
 .remSection{display:flex;flex-direction:column;gap:8px}
 .remLabel{font-weight:600}

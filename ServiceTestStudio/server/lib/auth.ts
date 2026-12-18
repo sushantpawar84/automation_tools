@@ -109,12 +109,10 @@ export function listUsers(): UserSummary[] {
   const rows = sql(
     `SELECT u.*,
       (SELECT COUNT(*) FROM projects p WHERE p.user_id = u.id) AS projects,
-      (SELECT COUNT(*) FROM testcase_files t WHERE t.user_id = u.id) AS files,
-      (SELECT COUNT(*) FROM workflows w WHERE w.user_id = u.id) AS workflows,
       (SELECT COUNT(*) FROM runs r WHERE r.user_id = u.id) AS runs
      FROM users u ORDER BY u.username COLLATE NOCASE`,
-  ).all() as unknown as Array<UserRow & { projects: number; files: number; workflows: number; runs: number }>;
-  return rows.map((r) => ({ ...toInfo(r), createdAt: r.created_at, updatedAt: r.updated_at, projects: r.projects, testCaseFiles: r.files, workflows: r.workflows, runs: r.runs }));
+  ).all() as unknown as Array<UserRow & { projects: number; runs: number }>;
+  return rows.map((r) => ({ ...toInfo(r), createdAt: r.created_at, updatedAt: r.updated_at, projects: r.projects, runs: r.runs }));
 }
 
 export async function createUser(input: { username?: unknown; displayName?: unknown; role?: unknown; password?: unknown }): Promise<UserInfo> {
@@ -166,7 +164,7 @@ export function deleteUser(actorId: string, id: string): void {
   if (!row) throw new NotFoundError('User not found.');
   if (id === actorId) throw new ValidationError('You cannot delete your own account.');
   if (row.role === 'admin' && adminCount() <= 1) throw new ValidationError('At least one administrator is required.');
-  // Sessions, settings, projects, test cases, workflows, environments and runs are removed by ON DELETE CASCADE.
+  // Sessions, settings, projects, environments and runs are removed by ON DELETE CASCADE.
   sql('DELETE FROM users WHERE id = ?').run(id);
 }
 

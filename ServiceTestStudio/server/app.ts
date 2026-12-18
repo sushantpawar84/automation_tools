@@ -3,7 +3,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import helmet from 'helmet';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { Environment, Run, SessionInfo, TestCase, TestCaseFile, UserInfo } from '../shared/types.ts';
+import type { Environment, Run, SessionInfo, TestCase, TestDataFile, UserInfo } from '../shared/types.ts';
+import { testCasesTarget, testDataFields, validateTestData } from '../shared/testData.ts';
 import { config } from './config.ts';
 import { PolicyError } from './lib/http.ts';
 import {
@@ -34,10 +35,11 @@ import { displayPath } from './lib/paths.ts';
 import { buildSample } from './lib/sampleData.ts';
 import { renderHtmlReport } from './lib/report.ts';
 import { serviceFromRestUrl } from './lib/rest.ts';
-import { cancelRun, findCycles, getActiveRun, startRun } from './lib/runner.ts';
+import { cancelRun, findCycles, getActiveRun, provideInput, startRun } from './lib/runner.ts';
 import { parseSoapUiProject, previewOf } from './lib/soapui.ts';
-import { ConflictError, environments, ForbiddenError, NotFoundError, projects, runs, testCaseFiles, ValidationError, workflows } from './lib/store.ts';
-import { planWorkflow, validateWorkflow } from './lib/workflow.ts';
+import { ConflictError, environments, ForbiddenError, NotFoundError, projects, runs, ValidationError } from './lib/store.ts';
+import { normalizeCases, validateTestCaseFile } from './lib/testCaseFile.ts';
+import { checkTestData, planWorkflow, validateWorkflow } from './lib/workflow.ts';
 import { loadWsdl, previewWsdl, serviceFromWsdl } from './lib/wsdl.ts';
 import { XmlSafetyError } from './lib/xml.ts';
 
@@ -98,6 +100,20 @@ async function environmentFor(envId: unknown): Promise<Environment | undefined> 
   return environment;
 }
 
+/** Service URL chosen on the Run page (optional); must be an absolute http(s) URL. */
+function parseServiceUrl(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const text = typeof value === 'string' ? value.trim() : '';
+  let ok = false;
+  try {
+    ok = text.length <= 2000 && ['http:', 'https:'].includes(new URL(text).protocol);
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new ValidationError(`The service URL "${String(value).slice(0, 200)}" is not valid. Enter a full http:// or https:// address, for example https://qa.example.com/services.`);
+  return text;
+}
+
 function parseRuntimeVariables(rv: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (rv === undefined) return out;
@@ -110,29 +126,6 @@ function parseRuntimeVariables(rv: unknown): Record<string, string> {
     out[k] = v;
   }
   return out;
-}
-
-function validateTestCaseFile(data: unknown): TestCaseFile {
-  const f = data as TestCaseFile;
-  if (!f || typeof f !== 'object' || f.schemaVersion !== 1 || !Array.isArray(f.cases) || typeof f.serviceId !== 'string') {
-    throw new ValidationError('Not a valid test-case file (schemaVersion 1 with serviceId and cases is required).');
-  }
-  const ids = new Set<string>();
-  for (const c of f.cases) {
-    if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || typeof c.operationId !== 'string') throw new ValidationError('Every test case needs an id, name and operationId.');
-    if (ids.has(c.id)) throw new ValidationError(`Duplicate test-case id "${c.id}".`);
-    ids.add(c.id);
-    c.headers ??= {};
-    c.assertions ??= [];
-    c.extract ??= [];
-    c.dependsOn ??= [];
-    c.tags ??= [];
-    c.body ??= '';
-    c.description ??= '';
-    c.enabled = c.enabled !== false;
-    c.status = c.status === 'ready' ? 'ready' : 'draft';
-  }
-  return f;
 }
 
 export function createApp() {
@@ -152,6 +145,8 @@ export function createApp() {
           frameAncestors: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'"],
+          // Over plain HTTP from another machine this would rewrite script/style URLs to https and break the page.
+          upgradeInsecureRequests: config.secureCookies ? [] : null,
         },
       },
       crossOriginEmbedderPolicy: false,
@@ -364,20 +359,7 @@ export function createApp() {
     res.status(201).json(project);
   }));
 
-  // ---- Test-case files
-  api.get('/testcases', h(async (req, res) => res.json(await testCaseFiles.list(req.query.serviceId ? String(req.query.serviceId) : undefined))));
-  api.get('/testcases/:name', h(async (req, res) => res.json(await testCaseFiles.get(String(req.params.name)))));
-  api.put('/testcases/:name', h(async (req, res) => {
-    const file = validateTestCaseFile(req.body?.file);
-    const revision = await testCaseFiles.save(String(req.params.name), file, { baseRevision: req.body?.baseRevision, overwrite: req.body?.overwrite === true });
-    res.json({ name: String(req.params.name), revision });
-  }));
-  api.post('/testcases', h(async (req, res) => {
-    const name = requireString(req.body?.name, 'File name');
-    const file = validateTestCaseFile(req.body?.file);
-    const revision = await testCaseFiles.save(name, file, { createOnly: true, overwrite: req.body?.overwrite === true });
-    res.status(201).json({ name, revision });
-  }));
+  // ---- Test-case files (saved and opened on the user's computer; the studio only validates them)
   api.post('/testcases/validate', h(async (req, res) => {
     const serviceId = requireString(req.body?.serviceId, 'serviceId');
     let data: unknown;
@@ -454,42 +436,30 @@ export function createApp() {
     res.json(list);
   }));
 
-  // ---- Workflows
-  api.get('/workflows', h(async (_req, res) => res.json(await workflows.list())));
-  api.get('/workflows/:id', h(async (req, res) => res.json(await workflows.get(String(req.params.id)))));
-  api.post('/workflows', h(async (req, res) => {
-    const w = await validateWorkflow(req.body?.workflow);
-    await workflows.save(w);
-    res.status(201).json(w);
-  }));
-  api.put('/workflows/:id', h(async (req, res) => {
-    const id = String(req.params.id);
-    await workflows.get(id);
-    const w = await validateWorkflow(req.body?.workflow, id);
-    await workflows.save(w);
-    res.json(w);
-  }));
-  api.delete('/workflows/:id', h(async (req, res) => {
-    await workflows.remove(String(req.params.id));
-    res.status(204).end();
-  }));
-  api.get('/workflows/:id/plan', h(async (req, res) => {
-    const { services: _services, ...plan } = await planWorkflow(await workflows.get(String(req.params.id)));
+  // ---- Workflows (saved and opened on the user's computer; every request carries the workflow itself)
+  api.post('/workflows/validate', h(async (req, res) => res.json(validateWorkflow(req.body?.workflow))));
+  api.post('/workflows/plan', h(async (req, res) => {
+    const workflow = validateWorkflow(req.body?.workflow);
+    const testData = req.body?.testData ? checkTestData(workflow, req.body.testData, typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined) : workflow.testData;
+    const { services: _services, ...plan } = await planWorkflow(workflow, testData);
     res.json(plan);
   }));
-  api.post('/workflows/:id/run', h(async (req, res) => {
-    const workflow = await workflows.get(String(req.params.id));
-    const plan = await planWorkflow(workflow);
+  api.post('/workflows/run', h(async (req, res) => {
+    const workflow = validateWorkflow(req.body?.workflow);
+    const testData = req.body?.testData ? checkTestData(workflow, req.body.testData, typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined) : workflow.testData;
+    const plan = await planWorkflow(workflow, testData);
     if (plan.errors.length) throw new ValidationError(`The workflow cannot run: ${plan.errors.join(' ')}`);
     const run = startRun({
       cases: plan.cases,
       services: plan.services,
+      options: plan.options,
       environment: await environmentFor(req.body?.environmentId),
-      runtimeVariables: parseRuntimeVariables(req.body?.runtimeVariables),
+      runtimeVariables: { ...(testData?.variables ?? {}), ...parseRuntimeVariables(req.body?.runtimeVariables) },
       failurePolicy: req.body?.failurePolicy === 'stop' ? 'stop' : 'continue',
       testCaseFile: `Workflow “${workflow.name}”`,
-      unsavedSnapshot: false,
+      unsavedSnapshot: req.body?.unsaved === true,
       workflowName: workflow.name,
+      testDataName: testData ? (testData.fileName ?? 'test data') : undefined,
     });
     res.status(202).json({ id: run.id });
   }));
@@ -501,20 +471,45 @@ export function createApp() {
     if (!Array.isArray(cases) || cases.length === 0) throw new ValidationError('Select at least one test case to run.');
     const services = await Promise.all([...new Set(cases.map((c) => c.serviceId))].map(async (id) => (await projects.findService(id)).service));
     const environment = await environmentFor(req.body?.environmentId);
-    const runtimeVariables = parseRuntimeVariables(req.body?.runtimeVariables);
+    const testCaseFile = String(req.body?.testCaseFile ?? '(unsaved)');
+    let testData: TestDataFile | undefined;
+    if (req.body?.testData) {
+      const checked = validateTestData(req.body.testData, testCasesTarget(testCaseFile, normalizeCases(cases)), typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined);
+      if (!checked.data) throw new ValidationError(`The test data does not match these test cases: ${checked.errors.join(' ')}`);
+      testData = checked.data;
+    }
+    const runtimeVariables = { ...(testData?.variables ?? {}), ...parseRuntimeVariables(req.body?.runtimeVariables) };
+    const endpoint = parseServiceUrl(req.body?.endpoint);
     const run = startRun({
       cases,
       services,
       environment,
       runtimeVariables,
+      endpointOverrides: endpoint ? Object.fromEntries(services.map((s) => [s.id, endpoint])) : undefined,
+      options: testData ? cases.map((c) => ({ data: 'asIs', skip: false, fields: testDataFields(testData, c.id) })) : undefined,
       failurePolicy: req.body?.failurePolicy === 'stop' ? 'stop' : 'continue',
-      testCaseFile: String(req.body?.testCaseFile ?? '(unsaved)'),
+      testCaseFile,
       unsavedSnapshot: req.body?.unsavedSnapshot === true,
+      testDataName: testData ? (testData.fileName ?? 'test data') : undefined,
     });
     res.status(202).json({ id: run.id });
   }));
   api.get('/runs/:id', h(async (req, res) => res.json(getActiveRun(String(req.params.id)) ?? (await runs.get(String(req.params.id))))));
   api.post('/runs/:id/cancel', h(async (req, res) => res.json({ cancelled: cancelRun(String(req.params.id)) })));
+  api.post('/runs/:id/input', h(async (req, res) => {
+    let values: Record<string, string> | null = null;
+    if (req.body?.skip !== true) {
+      const v = req.body?.values;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new ValidationError('Enter the field values, or skip the case.');
+      values = {};
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if (typeof x !== 'string' || x.length > 1_000_000) throw new ValidationError(`The value of “${k}” must be text.`);
+        values[k] = x;
+      }
+    }
+    if (!provideInput(String(req.params.id), values)) throw new ConflictError('The run is not waiting for data.');
+    res.json({ accepted: true });
+  }));
   api.get('/runs/:id/export', h(async (req, res) => {
     const run: Run = getActiveRun(String(req.params.id)) ?? (await runs.get(String(req.params.id)));
     const format = req.query.format === 'html' ? 'html' : 'json';

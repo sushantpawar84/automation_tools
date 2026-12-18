@@ -4,6 +4,7 @@ import { CodebaseSetup } from './components/CodebaseSetup.tsx';
 import { Dialog, Notices } from './components/ui.tsx';
 import { useSession } from './session.tsx';
 import { OPEN_WITHOUT_CODEBASE, useApp, type Page } from './state.tsx';
+import { useConfirmedSignOut } from './workingSet.ts';
 import { AccountPage } from './pages/AccountPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
@@ -25,7 +26,7 @@ const NAV: Array<{ page: Page; label: string; icon: string; hint: string; adminO
   { page: 'generate', label: 'Generate from code', icon: '⚙', hint: 'Suggest tests from source code' },
   { page: 'run', label: 'Run tests', icon: '▶', hint: 'Execute selected test cases' },
   { page: 'workflows', label: 'Workflows', icon: '⛓', hint: 'Chain test cases of several services' },
-  { page: 'runworkflow', label: 'Run workflow', icon: '⏩', hint: 'Execute a saved workflow' },
+  { page: 'runworkflow', label: 'Run workflow', icon: '⏩', hint: 'Execute the open workflow' },
   { page: 'reports', label: 'Reports', icon: '◔', hint: 'Results and dashboards' },
   { page: 'environments', label: 'Environments', icon: '⚑', hint: 'Code, endpoints and variables' },
   { page: 'account', label: 'My account', icon: '☺', hint: 'Password and sign-out' },
@@ -33,8 +34,9 @@ const NAV: Array<{ page: Page; label: string; icon: string; hint: string; adminO
 ];
 
 export function App() {
-  const { page, navigate, working, codebaseMissing, confirm } = useApp();
-  const { user, actingAs, isAdmin, signOut, actAs } = useSession();
+  const { page, navigate, unsavedCount, codebaseMissing } = useApp();
+  const { user, actingAs, isAdmin, actAs } = useSession();
+  const doSignOut = useConfirmedSignOut();
   const [menuOpen, setMenuOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
@@ -43,14 +45,8 @@ export function App() {
   const current = nav.find((n) => n.page === page) ?? nav[0];
   const locked = codebaseMissing && !OPEN_WITHOUT_CODEBASE.includes(current.page);
 
-  const leaveUnsaved = async (action: string) =>
-    !working.dirty || (await confirm('Discard unsaved changes?', `You have unsaved test-case changes. They are lost if you ${action}.`, 'Discard changes', true));
-  const stopActing = async () => {
-    if (await leaveUnsaved('switch back to your own data')) await actAs(undefined);
-  };
-  const doSignOut = async () => {
-    if (await leaveUnsaved('sign out')) await signOut();
-  };
+  // Each user's Studio Library is kept separately for the session, so switching back loses nothing.
+  const stopActing = () => actAs(undefined);
 
   // Track in-app navigation so Back never leaves the application.
   useEffect(() => {
@@ -84,7 +80,7 @@ export function App() {
           <span className="logo" aria-hidden="true">⧉</span>
           <span>Service Test Studio</span>
         </div>
-        {working.dirty && (
+        {unsavedCount > 0 && (
           <button type="button" className="unsaved-pill" onClick={() => navigate('testcases')}>
             <span aria-hidden="true">●</span> Unsaved test-case changes
           </button>

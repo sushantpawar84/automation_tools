@@ -1,0 +1,3 @@
+-r requirements.txt
+# Build the Windows self-contained executable and ZIP release.
+pyinstaller>=6.15,<7

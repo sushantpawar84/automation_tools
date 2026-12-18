@@ -84,6 +84,18 @@ describe('Deep code analysis (fixtures)', () => {
     assert.deepEqual(nullPw!.assertions.map((a) => a.type), ['soapFaultPresent']);
   });
 
+  it('uses the entry operation\'s own string status codes instead of a nested processor\'s success code', async () => {
+    const r = await generateFromFile(soap, op(soap, 'Login'), 'tests/fixtures/src/com/example/sso/SsoLoginProcessor.java', ['processSsoLogin(']);
+    const expected = (c: (typeof r.candidates)[number]) => c.assertions.find((a) => a.type === 'xmlElementEquals')?.expected;
+    assert.match(r.candidates[0].name, /happy path → SUCCESS \(StatusCode USR-0001\)/);
+    assert.equal(expected(r.candidates[0]), 'USR-0001');
+    const missing = r.candidates.find((c) => /UserId is missing/.test(c.name));
+    assert.ok(missing);
+    assert.match(missing!.name, /VAL_ERR \(StatusCode USR-0005\)/);
+    assert.ok(r.candidates.some((c) => expected(c) === '4201'), 'nested error codes still pass through');
+    assert.ok(r.candidates.every((c) => expected(c) !== '0'), 'nested success code 0 is never expected');
+  });
+
   it('maps REST path variables and exception handlers to HTTP statuses', async () => {
     const [r] = await generate(rest, [op(rest, 'account (GET)')], { maxDepth: 4 });
     const empty = r.candidates.find((c) => /path accountId is (missing|empty)/.test(c.name));

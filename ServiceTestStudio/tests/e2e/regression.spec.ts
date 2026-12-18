@@ -4,7 +4,9 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Project, Run, RunListItem, TestCase, TestCaseFile } from '../../shared/types.ts';
+import type { Project, Run, RunListItem, TestCase, TestCaseFile, TestDataFile, Workflow } from '../../shared/types.ts';
+import { installFilePickers, queueOpen, savedFile, saveNextAs } from './files.ts';
+import { E2E_ADMIN_PASSWORD } from './global-setup.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, '..', 'fixtures', 'sample-soapui-project.xml');
@@ -14,6 +16,12 @@ const REST_SERVICE = 'Accounts REST — Sample Bank (REST)';
 const MUTATE = { 'X-STS-Request': '1' };
 
 test.describe.configure({ mode: 'serial' });
+
+// Test cases and workflows are saved to (and opened from) files on the user's computer; the native dialogs are replaced by in-memory files.
+test.beforeEach(async ({ page }) => installFilePickers(page));
+
+/** Files "saved on disk" by earlier tests (each test starts with a fresh browser page). */
+const disk: Record<string, unknown> = {};
 
 async function go(page: Page, hash: string) {
   await page.goto(`/#/${hash}`);
@@ -43,15 +51,25 @@ async function confirmDialog(page: Page, button: string) {
   await expect(dialog).toBeHidden();
 }
 
+/** Save as… to a file named `name`.json on "disk"; the saved content is remembered for later tests. */
 async function saveAs(page: Page, name: string) {
+  await saveNextAs(page, `${name}.json`);
   await page.getByRole('button', { name: /^Save (selected )?as…/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Studio library' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('File name').fill(name);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.file-status')).toContainText(name);
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  disk[name] = await savedFile(page, `${name}.json`);
+}
+
+/** Opens a test-case file from "disk" on the Test cases page. */
+async function openCases(page: Page, name: string, file: unknown = disk[name]) {
+  expect(file, `file "${name}" is available`).toBeTruthy();
+  await queueOpen(page, `${name}.json`, file);
+  await page.getByRole('button', { name: '📂 Open file…' }).click();
   await expect(page.locator('.file-status')).toContainText(name);
   await expect(page.locator('.file-status')).toContainText('Saved');
 }
+
+const soapEnv = (op: string, body: string) => `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:acc="http://example.com/account"><soapenv:Body><acc:${op}>${body}</acc:${op}></soapenv:Body></soapenv:Envelope>`;
 
 /** Accepts the run-time variables prompt (if the selected cases use variables) with its pre-filled values. */
 async function passVariables(page: Page) {
@@ -74,7 +92,7 @@ function liveOutcome(page: Page, caseName: string) {
   return page.getByRole('row').filter({ has: page.getByRole('cell', { name: caseName, exact: false }) }).locator('td').nth(4);
 }
 
-test('security: CSP headers are sent and cross-site API writes are rejected', async ({ request }) => {
+test('security: CSP headers are sent and cross-site API writes are rejected @sanity', async ({ request }) => {
   const home = await request.get('/');
   expect(home.status()).toBe(200);
   const csp = home.headers()['content-security-policy'];
@@ -97,7 +115,7 @@ test('home page guides new users through the workflow', async ({ page }) => {
   await axe(page, 'projects page');
 });
 
-test('AC-01: imports a SoapUI project after a preview and detects duplicates', async ({ page }) => {
+test('AC-01: imports a SoapUI project after a preview and detects duplicates @sanity', async ({ page }) => {
   await go(page, 'projects');
   await page.getByLabel('SoapUI/REST project file (.xml)').setInputFiles(FIXTURE);
   const preview = page.getByLabel('Import preview');
@@ -166,7 +184,7 @@ test('AC-09: blocks WSDLs on hosts that are not allow-listed, including via redi
   await expect(page.getByRole('alert').filter({ hasText: 'DTD' })).toBeVisible();
 });
 
-test('environments: creates an environment with a server-side secret variable', async ({ page }) => {
+test('environments: creates an environment with a server-side secret variable @sanity', async ({ page }) => {
   await go(page, 'environments');
   await page.getByRole('button', { name: '+ New environment' }).click();
   await page.getByLabel('Name', { exact: true }).fill('QA');
@@ -189,7 +207,7 @@ test('environments: creates an environment with a server-side secret variable', 
   await axe(page, 'environments page');
 });
 
-test('AC-04: creates a case on the fly, saves, reopens, saves as a copy and resolves conflicts', async ({ page, request }) => {
+test('AC-04: creates a case on the fly, saves to a file, reopens it, saves a copy, saves back and discards changes @sanity', async ({ page }) => {
   await go(page, 'services');
   const tree = page.getByRole('navigation', { name: 'Services and operations' });
   await tree.locator('details').filter({ hasText: 'Sample Bank' }).first().getByRole('button', { name: 'GetBalance' }).click();
@@ -223,36 +241,34 @@ test('AC-04: creates a case on the fly, saves, reopens, saves as a copy and reso
   await expect(caseDialog).toBeHidden();
   await expect(page.locator('.case-name').first()).toContainText('Balance of known account');
 
-  await page.getByRole('button', { name: 'Save', exact: true }).click(); // no file yet → Save as dialog
-  await page.getByRole('dialog').getByRole('button', { name: 'Studio library' }).click();
-  await page.getByRole('dialog').getByLabel('File name').fill('Regression SOAP');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await saveNextAs(page, 'Regression SOAP.json');
+  await page.getByRole('button', { name: 'Save', exact: true }).click(); // no file yet → asks for a location
   await expect(page.locator('.file-status')).toContainText('Regression SOAP');
   await expect(page.getByRole('button', { name: /Unsaved test-case changes/ })).toBeHidden();
+  const first = (await savedFile<TestCaseFile>(page, 'Regression SOAP.json'))!;
+  expect(first.cases.map((c) => c.name)).toEqual(['Balance of known account']);
 
-  // Reload loses the in-memory state; reopening the file restores it exactly.
+  // A reload keeps the cases in the Studio Library; opening the file from disk restores them exactly.
   await page.reload();
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('Regression SOAP');
+  await expect(page.locator('main h1')).toBeVisible();
+  await expect(page.locator('.case-name')).toHaveCount(1);
+  await openCases(page, 'Regression SOAP', first);
+  await expect(page.getByLabel('Service', { exact: true })).toHaveValue(first.serviceId);
   await expect(page.locator('.case-name')).toHaveCount(1);
   await expect(page.locator('.case-name').first()).toContainText('Balance of known account');
   await expect(page.locator('.case-name').first()).toContainText('Ready');
 
-  // Add a second case on the fly and Save As a copy; the original stays unchanged.
+  // Add a second case on the fly and Save As a copy; the original file stays unchanged.
   await page.getByRole('button', { name: '+ New test case' }).click();
   // A new case opens straight in the popup; Escape closes it.
   await expect(page.getByRole('dialog', { name: 'Edit test case' })).toContainText('Case 2 of 2');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Edit test case' })).toBeHidden();
   await saveAs(page, 'Regression SOAP copy');
-  const original = (await (await request.get('/api/testcases/Regression%20SOAP')).json()) as { file: TestCaseFile };
-  const copy = (await (await request.get('/api/testcases/Regression%20SOAP%20copy')).json()) as { file: TestCaseFile };
-  expect(original.file.cases).toHaveLength(1);
-  expect(copy.file.cases).toHaveLength(2);
+  expect((await savedFile<TestCaseFile>(page, 'Regression SOAP.json'))!.cases).toHaveLength(1);
+  expect((disk['Regression SOAP copy'] as TestCaseFile).cases).toHaveLength(2);
 
-  // Someone else changes the copy; saving must ask instead of silently overwriting.
-  const external = { ...copy.file, cases: copy.file.cases.slice(0, 1) };
-  expect((await request.put('/api/testcases/Regression%20SOAP%20copy', { headers: MUTATE, data: { file: external, overwrite: true } })).ok()).toBeTruthy();
+  // Save writes back to the open file without asking again.
   await page.locator('.case-name').nth(1).click();
   const popup = page.getByRole('dialog', { name: 'Edit test case' });
   await popup.getByRole('button', { name: 'Previous case' }).click();
@@ -260,14 +276,40 @@ test('AC-04: creates a case on the fly, saves, reopens, saves as a copy and reso
   await popup.getByRole('button', { name: 'Next case' }).click();
   await expect(popup).toContainText('Case 2 of 2');
   await expect(popup.getByRole('button', { name: 'Next case' })).toBeDisabled();
-  await page.getByRole('group', { name: /^Edit test case/ }).getByLabel('Name', { exact: true }).fill('Edited after external change');
+  await page.getByRole('group', { name: /^Edit test case/ }).getByLabel('Name', { exact: true }).fill('Edited and saved');
   await popup.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('was modified after you opened it');
-  await confirmDialog(page, 'Overwrite with mine');
-  await expect(page.locator('.file-status')).toContainText('Saved');
-  const after = (await (await request.get('/api/testcases/Regression%20SOAP%20copy')).json()) as { file: TestCaseFile };
-  expect(after.file.cases.map((c) => c.name)).toContain('Edited after external change');
+  await expect(page.getByRole('status').first()).toContainText('Saved 2 test case(s) to “Regression SOAP copy.json”');
+  expect((await savedFile<TestCaseFile>(page, 'Regression SOAP copy.json'))!.cases.map((c) => c.name)).toEqual(['Balance of known account', 'Edited and saved']);
+
+  // Discard changes returns to the last saved state.
+  await expect(page.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
+  await page.locator('.case-name').first().click();
+  await page.getByRole('group', { name: /^Edit test case/ }).getByLabel('Name', { exact: true }).fill('Not kept');
+  await page.getByRole('dialog', { name: 'Edit test case' }).getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.case-name').first()).toContainText('Not kept');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('dialog')).toContainText('All unsaved changes are lost');
+  await confirmDialog(page, 'Discard changes');
+  await expect(page.locator('.case-name').first()).toContainText('Balance of known account');
+  await expect(page.locator('.case-name')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Unsaved test-case changes/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
+
+  // Unsaved cases can be run without saving them first.
+  await page.getByRole('button', { name: '+ New test case' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '▶ Run without saving' }).click();
+  await expect(page).toHaveURL(/#\/run$/);
+  await expect(page.locator('main')).toContainText('unsaved changes will be used');
+  await expect(page.locator('main table tbody tr')).toHaveCount(3);
+
+  // A file that is not a test-case file is rejected with a message, before anything open is replaced.
+  await go(page, 'testcases');
+  await queueOpen(page, 'not-cases.json', { kind: 'sts-workflow', name: 'x' });
+  await page.getByRole('button', { name: '📂 Open file…' }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: /not imported|Not a valid test-case file/ }).first()).toBeVisible();
+  await expect(page.locator('.case-name')).toHaveCount(3);
 });
 
 function soapCases(ids: Awaited<ReturnType<typeof sampleProject>>): TestCase[] {
@@ -285,10 +327,9 @@ function soapCases(ids: Awaited<ReturnType<typeof sampleProject>>): TestCase[] {
   ];
 }
 
-test('AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies', async ({ page, request }) => {
+test('AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies @sanity', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const file: TestCaseFile = { schemaVersion: 1, name: 'flow', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids) };
-  const restFilesBefore = (await (await request.get(`/api/testcases?serviceId=${ids.rest.id}`)).json()) as unknown[];
 
   await go(page, 'testcases');
   await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
@@ -307,8 +348,7 @@ test('AC-03/05/06: imports a test-case file for one service and runs it in order
   await page.getByRole('button', { name: 'Move C Balance unknown down' }).click();
   await expect(page.locator('.case-name').nth(1)).toContainText('B Balance known');
   await saveAs(page, 'SOAP flow');
-  // Importing into one service leaves other services untouched.
-  expect((await (await request.get(`/api/testcases?serviceId=${ids.rest.id}`)).json()) as unknown[]).toHaveLength(restFilesBefore.length);
+  expect((disk['SOAP flow'] as TestCaseFile).cases.map((c) => c.name)).toEqual(['A Login', 'B Balance known', 'C Balance unknown', 'D Close account faults', 'E Disabled case', 'F Draft case', 'G Depends on disabled', 'H Unknown operation']);
 
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'QA' });
@@ -347,10 +387,8 @@ test('AC-06/09: cancellation, transport errors and secret masking are reported c
       { id: 's2', name: 'After slow', description: '', serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'GetBalance'), enabled: true, status: 'ready', headers: {}, body: '<GetBalance/>', assertions: [{ id: '1', type: 'statusCode', expected: '200' }], extract: [], dependsOn: [], tags: [] },
     ],
   };
-  expect((await request.post('/api/testcases', { headers: MUTATE, data: { name: 'Slow flow', file: slowFile } })).ok()).toBeTruthy();
   await go(page, 'testcases');
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('Slow flow');
+  await openCases(page, 'Slow flow', slowFile);
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByRole('button', { name: /Start run/ }).click();
   await passVariables(page);
@@ -375,10 +413,9 @@ test('AC-06/09: cancellation, transport errors and secret masking are reported c
       restCase('r2', 'Invalid transfer', { operationId: ids.op(ids.rest, 'transfer (POST)'), method: 'POST', path: '/api/transfers', headers: {}, body: '{"from":"1001","to":"2002","amount":0}', assertions: [{ id: '1', type: 'statusCode', expected: '201' }] }),
     ],
   };
-  expect((await request.post('/api/testcases', { headers: MUTATE, data: { name: 'REST flow', file: restFile } })).ok()).toBeTruthy();
+  disk['REST flow'] = restFile;
   await page.getByRole('link', { name: /Test cases/ }).click();
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: REST_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('REST flow');
+  await openCases(page, 'REST flow');
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'QA' });
   await startRunAndWait(page);
@@ -400,6 +437,46 @@ test('AC-06/09: cancellation, transport errors and secret masking are reported c
     const html = await (await request.get(`/api/runs/${r.id}/export?format=html`)).text();
     expect(html).not.toContain(SECRET);
   }
+});
+
+test('run tests: the service URL defaults to the environment and can be changed from a list or typed for one run @sanity', async ({ page, request }) => {
+  await go(page, 'testcases');
+  await openCases(page, 'REST flow');
+  await page.getByRole('link', { name: /Run tests/ }).click();
+  const url = page.getByLabel('Service URL', { exact: true });
+  await page.getByLabel('Environment').selectOption({ label: 'Broken REST' });
+  await expect(url).toHaveValue('http://127.0.0.1:4011');
+  await expect(url.locator('option')).toHaveText(['http://127.0.0.1:4011 — Broken REST environment (default)', 'http://127.0.0.1:4010 — service definition', 'Custom URL…']);
+
+  // A URL typed by the user must be a full http(s) address.
+  await url.selectOption({ label: 'Custom URL…' });
+  await page.getByLabel('Custom service URL').fill('not a url');
+  await expect(page.getByRole('alert').filter({ hasText: 'Enter a full http:// or https:// address.' })).toBeVisible();
+  await page.getByRole('button', { name: /Start run/ }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The custom service URL is not valid' }).first()).toBeVisible();
+  await page.getByLabel('Custom service URL').fill('http://127.0.0.1:4010');
+  await expect(page.locator('code').filter({ hasText: 'http://127.0.0.1:4010' })).toBeVisible();
+
+  // Changing the environment returns to its own URL; picking another URL from the list applies to this run only.
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  await expect(url).toHaveValue('http://127.0.0.1:4010');
+  await page.getByLabel('Environment').selectOption({ label: 'Broken REST' });
+  await expect(url).toHaveValue('http://127.0.0.1:4011');
+  await url.selectOption('http://127.0.0.1:4010');
+  await expect(page.locator('code').filter({ hasText: 'http://127.0.0.1:4010' })).toBeVisible();
+  await startRunAndWait(page);
+  // The transfer reaches the live service (HTTP 400 → Failed) instead of the dead endpoint of "Broken REST" (Error).
+  await expect(liveOutcome(page, 'Invalid transfer')).toContainText('Failed');
+  const latest = ((await (await request.get('/api/runs')).json()) as RunListItem[])[0];
+  expect(latest.environmentName).toBe('Broken REST · service URL http://127.0.0.1:4010');
+  const run = (await (await request.get(`/api/runs/${latest.id}`)).json()) as Run;
+  expect(run.results.find((r) => r.name === 'Invalid transfer')?.request?.url).toBe('http://127.0.0.1:4010/api/transfers');
+  const env = ((await (await request.get('/api/environments')).json()) as Array<{ name: string; endpoints: Record<string, string> }>).find((e) => e.name === 'Broken REST');
+  expect(Object.values(env!.endpoints)).toEqual(['http://127.0.0.1:4011']);
+
+  const bad = await request.post('/api/runs', { headers: MUTATE, data: { cases: [(disk['REST flow'] as TestCaseFile).cases[0]], endpoint: 'ftp://x' } });
+  expect(bad.status()).toBe(400);
+  expect((await bad.json()).error).toContain('not valid');
 });
 
 test('AC-08: the overall report shows correct counts, chart and drill-down, and exports', async ({ page, request }) => {
@@ -538,21 +615,124 @@ test('the case editor fills a request with sample data, and unsaved work is prot
   expect(body).toContain('<x:Amount>10.00</x:Amount>');
   await page.keyboard.press('Escape');
 
-  // Switching services with unsaved test cases must ask before discarding them.
+  // Switching services keeps the unsaved test cases of the first service in the Studio Library.
   await page.getByRole('link', { name: /Generate from code/ }).click();
   await page.getByLabel('Service', { exact: true }).selectOption({ label: REST_SERVICE });
   await page.getByLabel('account (GET)').check();
   await page.getByRole('button', { name: 'Analyse code and suggest tests' }).click();
   await page.getByRole('button', { name: /Add \d+ selected as drafts/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('Discard unsaved changes?');
-  await confirmDialog(page, 'Keep editing');
-  await expect(page).toHaveURL(/#\/generate$/);
+  await expect(page).toHaveURL(/#\/testcases$/);
+  // Back on the first service, its unsaved case is still open.
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
+  await expect(page.locator('.case-name')).toHaveCount(1);
+  await expect(page.locator('.file-status')).toContainText('Unsaved changes');
+});
+
+test('Studio Library: Save in Studio Library keeps test cases for the session across services and reloads, workflows use them, and sign-out clears them @sanity', async ({ browser, baseURL, request }) => {
+  const ids = await sampleProject(request);
+  // A separate sign-in, so signing out does not end the session the other tests use.
+  const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  try {
+    const p = await ctx.newPage();
+    await installFilePickers(p);
+    await p.goto('/');
+    await p.getByLabel('User name').fill('admin');
+    await p.getByLabel('Password').fill(E2E_ADMIN_PASSWORD);
+    await p.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p.getByRole('heading', { level: 1 })).toHaveText('Welcome to Service Test Studio');
+
+    await go(p, 'testcases');
+    await p.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
+    await p.getByRole('button', { name: 'Import…' }).click();
+    const file: TestCaseFile = { schemaVersion: 1, name: 'lib', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids).slice(0, 3) };
+    await p.getByLabel('Test-case file', { exact: true }).last().setInputFiles({ name: 'lib.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await p.getByRole('button', { name: 'Add 3 case(s)' }).click();
+    await expect(p.locator('.case-name')).toHaveCount(3);
+
+    // Another service, then back: the imported cases are still there.
+    await p.getByLabel('Service', { exact: true }).selectOption({ label: REST_SERVICE });
+    await expect(p.locator('.case-name')).toHaveCount(0);
+    await p.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
+    await expect(p.locator('.case-name')).toHaveCount(3);
+
+    // A reload keeps them too; imported cases are saved in the Studio Library by default.
+    await p.reload();
+    await expect(p.locator('main h1')).toBeVisible();
+    await expect(p.getByLabel('Service', { exact: true })).toHaveValue(ids.soap.id);
+    await expect(p.locator('.case-name')).toHaveCount(3);
+    const library = p.getByRole('list', { name: 'Studio Library' });
+    await expect(library.getByRole('listitem')).toHaveCount(1);
+    await expect(library).toContainText('AccountBinding tests');
+    await expect(library).toContainText('3 case(s)');
+    await expect(p.locator('.file-status')).toContainText('up to date');
+    await axe(p, 'test cases with Studio Library');
+
+    // Save writes the current state to the file the user chooses.
+    await saveNextAs(p, 'Library cases.json');
+    await p.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(p.locator('.file-status')).toContainText('Library cases');
+    expect((await savedFile<TestCaseFile>(p, 'Library cases.json'))!.cases).toHaveLength(3);
+
+    // Save in Studio Library updates the linked item; for new cases it asks for a name.
+    await p.getByRole('button', { name: '+ New test case' }).click();
+    await p.keyboard.press('Escape');
+    await expect(p.locator('.file-status')).toContainText('older copy');
+    await p.getByRole('button', { name: '💾 Save in Studio Library' }).click();
+    await expect(p.locator('.file-status')).toContainText('up to date');
+    await expect(library).toContainText('4 case(s)');
+    await p.getByLabel('Service', { exact: true }).selectOption({ label: REST_SERVICE });
+    await p.getByRole('button', { name: '+ New test case' }).click();
+    await p.keyboard.press('Escape');
+    await p.getByRole('button', { name: '💾 Save in Studio Library' }).click();
+    await p.getByRole('dialog').getByLabel('Name').fill('REST smoke');
+    await confirmDialog(p, 'Save');
+    await expect(library.getByRole('listitem')).toHaveCount(2);
+    await expect(library).toContainText('REST smoke');
+
+    // Workflow steps take their test cases from the Studio Library.
+    await go(p, 'workflows');
+    await p.getByRole('button', { name: '+ New workflow' }).click();
+    await p.getByLabel('Workflow name').fill('From library');
+    await p.getByRole('button', { name: '+ Add step' }).click();
+    const step1 = p.getByRole('listitem', { name: 'Step 1' });
+    await step1.getByLabel('Or use test cases from the Studio Library').selectOption({ label: 'AccountBinding tests — AccountBinding (4 case(s))' });
+    await expect(step1.getByLabel('Service')).toHaveValue(ids.soap.id);
+    await expect(step1).toContainText('of 4 selected');
+    await p.getByRole('button', { name: '+ Add step' }).click();
+    const step2 = p.getByRole('listitem', { name: 'Step 2' });
+    await step2.getByLabel('Service').selectOption({ label: REST_SERVICE });
+    await expect(step2.getByLabel('Or use test cases from the Studio Library').locator('option')).toHaveCount(2);
+    await step2.getByLabel('Or use test cases from the Studio Library').selectOption({ label: 'REST smoke — Accounts REST (1 case(s))' });
+    await expect(step2).toContainText('REST smoke');
+    await axe(p, 'workflow step from Studio Library');
+    await saveNextAs(p, 'From library.json');
+    await p.getByRole('button', { name: 'Save workflow' }).click();
+    const wf = (await savedFile<Workflow>(p, 'From library.json'))!;
+    expect(wf.steps.map((s) => [s.testCaseFile, s.cases.length])).toEqual([['AccountBinding tests', 4], ['REST smoke', 1]]);
+
+    // Unsaved changes and the Studio Library trigger a warning before sign-out; signing out clears the Studio Library.
+    await go(p, 'testcases');
+    await p.getByRole('button', { name: '+ New test case' }).click();
+    await p.keyboard.press('Escape');
+    await p.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
+    await expect(p.getByRole('dialog')).toContainText('Signing out clears the Studio Library');
+    await confirmDialog(p, 'Sign out');
+    await expect(p.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await p.getByLabel('User name').fill('admin');
+    await p.getByLabel('Password').fill(E2E_ADMIN_PASSWORD);
+    await p.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p.locator('main h1')).toBeVisible();
+    await go(p, 'testcases');
+    await expect(p.getByLabel('Service', { exact: true })).toHaveValue('');
+    await expect(p.getByRole('list', { name: 'Studio Library' })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('bulk "Mark selected ready" applies only to high/medium-confidence generated cases without problems', async ({ page }) => {
   await go(page, 'testcases');
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('Generated GetBalance');
+  await openCases(page, 'Generated GetBalance');
   await page.getByRole('button', { name: '+ New test case' }).click(); // a manual case has no confidence rating
   await page.getByRole('dialog', { name: 'Edit test case' }).getByRole('button', { name: 'Close' }).click();
   const rows = page.locator('.case-row');
@@ -583,12 +763,12 @@ test('bulk "Mark selected ready" applies only to high/medium-confidence generate
   await expect(page.getByRole('button', { name: /Mark selected ready/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.file-status')).toContainText('Saved');
+  expect((await savedFile<TestCaseFile>(page, 'Generated GetBalance.json'))!.cases.some((c) => !c.generated)).toBe(true);
 });
 
 test('starting a run asks for run-time variable values, which can be skipped', async ({ page, request }) => {
   await go(page, 'testcases');
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: REST_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('REST flow');
+  await openCases(page, 'REST flow');
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'Service default endpoints' });
 
@@ -706,13 +886,13 @@ test('keyboard users can skip to content and operate the main workflow controls'
   await expect(page).toHaveURL(/#\/projects$/);
 });
 
-test('a saved file and its order survive re-reading from the database unchanged', async ({ request }) => {
-  const { file } = (await (await request.get('/api/testcases/SOAP%20flow')).json()) as { file: TestCaseFile };
-  expect(file.cases.map((c) => c.name)).toEqual(['A Login', 'B Balance known', 'C Balance unknown', 'D Close account faults', 'E Disabled case', 'F Draft case', 'G Depends on disabled', 'H Unknown operation']);
-  expect(file.cases.find((c) => c.id === 'disabled')?.enabled).toBe(false);
+test('test cases and workflows are never stored in the studio, only in files on the user’s computer', async ({ request }) => {
+  for (const url of ['/api/testcases', '/api/testcases/SOAP%20flow', '/api/workflows']) expect((await request.get(url)).status(), url).toBe(404);
+  expect((await request.post('/api/testcases', { headers: MUTATE, data: { name: 'x', file: {} } })).status()).toBe(404);
   const dataDir = path.join(here, '..', '..', '.e2e-data');
   for (const f of ['sts.db', 'sts.db-wal']) {
-    if (existsSync(path.join(dataDir, f))) expect(readFileSync(path.join(dataDir, f)).includes(SECRET)).toBe(false);
+    if (!existsSync(path.join(dataDir, f))) continue;
+    expect(readFileSync(path.join(dataDir, f)).includes(SECRET)).toBe(false);
   }
 });
 
@@ -775,25 +955,22 @@ test('codebase directory: a linked directory is locked until it is delinked afte
   await axe(page, 'codebase directory after delink');
 });
 
-test('test cases: Save as, Export and Delete apply to the ticked cases', async ({ page, request }) => {
+test('test cases: Save as, Export and Delete apply to the ticked cases; Discard restores them', async ({ page }) => {
   await go(page, 'testcases');
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
-  await page.getByLabel('Test-case file').selectOption('SOAP flow');
+  await openCases(page, 'SOAP flow');
   await expect(page.locator('.case-name')).toHaveCount(8);
   await page.getByLabel('Select A Login').check();
   await page.getByLabel('Select B Balance known').check();
   await page.getByLabel('Select C Balance unknown').check();
   await page.getByLabel('Select C Balance unknown').uncheck();
 
+  await saveNextAs(page, 'SOAP subset.json');
   await page.getByRole('button', { name: 'Save selected as… (2)' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Studio library' }).click();
-  await page.getByRole('dialog').getByLabel('File name').fill('SOAP subset');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').first()).toContainText('Saved 2 selected test case(s)');
   await expect(page.locator('.file-status')).toContainText('SOAP flow'); // the open file does not change
-  const subset = (await (await request.get('/api/testcases/SOAP%20subset')).json()) as { file: TestCaseFile };
-  expect(subset.file.cases.map((c) => c.name)).toEqual(['A Login', 'B Balance known']);
-  expect(subset.file.cases[1].dependsOn).toEqual(['login']);
+  const subset = (await savedFile<TestCaseFile>(page, 'SOAP subset.json'))!;
+  expect(subset.cases.map((c) => c.name)).toEqual(['A Login', 'B Balance known']);
+  expect(subset.cases[1].dependsOn).toEqual(['login']);
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export selected (2)' }).click()]);
   const exported = JSON.parse(readFileSync(await download.path(), 'utf8')) as TestCaseFile;
@@ -806,35 +983,45 @@ test('test cases: Save as, Export and Delete apply to the ticked cases', async (
   await expect(page.locator('.case-name')).toHaveCount(6);
   await expect(page.locator('.case-name').filter({ hasText: 'A Login' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Unsaved test-case changes/ })).toBeVisible();
-  // Discard: reopen the saved file.
-  await page.getByLabel('Test-case file').selectOption('SOAP subset');
-  await confirmDialog(page, 'Discard and open');
-  await expect(page.locator('.case-name')).toHaveCount(2);
+  // Discard changes brings the deleted cases back.
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await confirmDialog(page, 'Discard changes');
+  await expect(page.locator('.case-name')).toHaveCount(8);
+  await expect(page.getByRole('button', { name: /Unsaved test-case changes/ })).toBeHidden();
 });
 
-test('workflows: chains a SOAP login and a REST call, passing the session token between services', async ({ page, request }) => {
-  const ids = await sampleProject(request);
+function restAccountFile(ids: Awaited<ReturnType<typeof sampleProject>>): TestCaseFile {
   const restCase: TestCase = {
     id: 'acct', name: 'Get account with mapped token', description: '', serviceId: ids.rest.id, operationId: ids.op(ids.rest, 'account (GET)'), enabled: true, status: 'ready',
     method: 'GET', path: '/api/accounts/{accountId}', headers: { Authorization: 'Bearer ${bearer}' }, body: '',
     assertions: [{ id: '1', type: 'jsonPathEquals', path: 'id', expected: '1001' }], extract: [], dependsOn: [], tags: [],
   };
-  const created = await request.post('/api/testcases', { headers: MUTATE, data: { name: 'WF account', overwrite: true, file: { schemaVersion: 1, name: 'WF account', serviceId: ids.rest.id, serviceName: ids.rest.name, cases: [restCase] } } });
-  expect(created.ok()).toBeTruthy();
+  return { schemaVersion: 1, name: 'WF account', serviceId: ids.rest.id, serviceName: ids.rest.name, cases: [restCase] };
+}
 
+/** Starts a new workflow with one step per [service label, file name, file]. */
+async function newWorkflow(page: Page, name: string, steps: Array<[string, string, TestCaseFile]>) {
   await go(page, 'workflows');
   await page.getByRole('button', { name: '+ New workflow' }).click();
-  await page.getByLabel('Workflow name').fill('Login then account');
-  await page.getByRole('button', { name: '+ Add step' }).click();
+  await page.getByLabel('Workflow name').fill(name);
+  for (const [i, [service, fileName, file]] of steps.entries()) {
+    await page.getByRole('button', { name: '+ Add step' }).click();
+    const step = page.getByRole('listitem', { name: `Step ${i + 1}` });
+    await step.getByLabel('Service').selectOption({ label: service });
+    await queueOpen(page, `${fileName}.json`, file);
+    await step.getByRole('button', { name: `Load test-case file for step ${i + 1}…` }).click();
+    await expect(step).toContainText(fileName);
+  }
+}
+
+test('workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const soapFile: TestCaseFile = { schemaVersion: 1, name: 'SOAP flow', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids) };
+  await newWorkflow(page, 'Login then account', [[SOAP_SERVICE, 'SOAP flow', soapFile], [REST_SERVICE, 'WF account', restAccountFile(ids)]]);
   const step1 = page.getByRole('listitem', { name: 'Step 1' });
-  await step1.getByLabel('Service').selectOption({ label: SOAP_SERVICE });
-  await step1.getByLabel('Test-case file').selectOption('SOAP flow');
   await step1.getByRole('button', { name: 'Select none' }).click();
   await step1.getByLabel('Step 1: include A Login').check();
-  await page.getByRole('button', { name: '+ Add step' }).click();
   const step2 = page.getByRole('listitem', { name: 'Step 2' });
-  await step2.getByLabel('Service').selectOption({ label: REST_SERVICE });
-  await step2.getByLabel('Test-case file').selectOption('WF account');
   await expect(step2.getByLabel('Step 2: include Get account with mapped token')).toBeChecked();
 
   await page.getByRole('button', { name: '+ Add variable' }).click();
@@ -845,11 +1032,16 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   await v.getByLabel('Read from').selectOption('xmlElement');
   await v.getByLabel('XML element').fill('SessionToken');
   await axe(page, 'workflow editor');
+  await saveNextAs(page, 'Login then account.json');
   await page.getByRole('button', { name: 'Save workflow' }).click();
-  await expect(page.getByRole('status').first()).toContainText('Workflow “Login then account” saved with 2 step(s)');
+  await expect(page.getByRole('status').first()).toContainText('Workflow “Login then account” saved to “Login then account.json”');
+  const saved = (await savedFile<Workflow>(page, 'Login then account.json'))!;
+  expect(saved.kind).toBe('sts-workflow');
+  expect(saved.steps.map((s) => [s.testCaseFile, s.cases.length, s.caseIds.length])).toEqual([['SOAP flow', 8, 1], ['WF account', 1, 1]]);
+  disk['Login then account'] = saved;
 
   await page.getByRole('button', { name: '▶ Run…' }).click();
-  await expect(page).toHaveURL(/#\/runworkflow\//);
+  await expect(page).toHaveURL(/#\/runworkflow$/);
   await page.getByLabel('Environment').selectOption({ label: 'QA' });
   const preview = page.getByRole('region', { name: 'Workflow preview' });
   await expect(preview.getByRole('row')).toHaveCount(3);
@@ -866,9 +1058,215 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   expect(run.workflowName).toBe('Login then account');
   expect(run.serviceNames).toHaveLength(2);
   expect(run.results[1].request?.headers.Authorization).toBe('****');
+
+  // After a reload nothing is kept in the studio; the workflow is opened again from its file.
+  await page.reload();
+  await go(page, 'runworkflow');
+  await expect(page.locator('main')).toContainText('No workflow is open');
+  await go(page, 'workflows');
+  await queueOpen(page, 'Login then account.json', saved);
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await expect(page.getByLabel('Workflow name')).toHaveValue('Login then account');
+  await expect(page.locator('.file-status')).toContainText('Login then account');
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  await expect(page.getByRole('listitem', { name: 'Step 2' })).toContainText('WF account');
+
+  // A file of another kind is rejected with a message.
+  await queueOpen(page, 'data.json', { kind: 'sts-test-data', schemaVersion: 1, target: { type: 'workflow', name: 'x' }, variables: {}, cases: [] });
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: 'This is a test-data file, not a workflow file.' }).first()).toBeVisible();
 });
 
-test('users: sign-in, an admin-created user replaces the temporary password and sees only their own data', async ({ page, browser, baseURL }) => {
+test('workflows: each case can use random data, data entered at run time, or be skipped; changes can be discarded @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Options', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      { ...base, id: 'rand', name: 'Random account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>ACCT000123456</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
+      { ...base, id: 'ask', name: 'Ask for account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+      { ...base, id: 'skip', name: 'Skipped close', operationId: ids.op(ids.soap, 'CloseAccount'), body: soapEnv('CloseAccount', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
+    ],
+  };
+  await newWorkflow(page, 'Options flow', [[SOAP_SERVICE, 'Options', file]]);
+  const step = page.getByRole('listitem', { name: 'Step 1' });
+  await step.getByLabel('Step 1: request data for Random account').selectOption('random');
+  await step.getByLabel('Step 1: request data for Ask for account').selectOption('prompt');
+  await step.getByLabel('Step 1: skip Skipped close').check();
+  await expect(step.getByLabel('Step 1: request data for Skipped close')).toBeVisible();
+  await axe(page, 'workflow case options');
+  await saveNextAs(page, 'Options flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'Options flow.json'))!;
+  expect(saved.steps[0].options).toEqual({ rand: { data: 'random', skip: false }, ask: { data: 'prompt', skip: false }, skip: { data: 'asIs', skip: true } });
+
+  // Discard changes returns to the saved workflow.
+  await expect(page.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
+  await page.getByLabel('Workflow name').fill('Changed name');
+  await step.getByLabel('Step 1: skip Skipped close').uncheck();
+  await expect(page.locator('.file-status')).toContainText('Unsaved changes');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await confirmDialog(page, 'Discard changes');
+  await expect(page.getByLabel('Workflow name')).toHaveValue('Options flow');
+  await expect(step.getByLabel('Step 1: skip Skipped close')).toBeChecked();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  const preview = page.getByRole('region', { name: 'Workflow preview' });
+  await expect(preview.getByRole('row').nth(1)).toContainText('Random data');
+  await expect(preview.getByRole('row').nth(2)).toContainText('Enter at run time');
+  await expect(preview.getByRole('row').nth(3)).toContainText('Will be skipped — Skip set in the workflow');
+  await page.getByRole('button', { name: /Run workflow \(3 case/ }).click();
+  await passVariables(page);
+  await expect(page.getByRole('dialog')).toContainText('pause 1 time(s)');
+  // The run asks for data right away, so the next dialog may open as soon as this one closes.
+  await page.getByRole('dialog').getByRole('button', { name: 'Start workflow', exact: true }).click();
+
+  // The run waits until the data of the "Enter at run time" case is given.
+  const ask = page.getByRole('dialog', { name: 'Enter data for this test case' });
+  await expect(ask).toBeVisible({ timeout: 15_000 });
+  await expect(ask).toContainText('Ask for account');
+  await expect(page.locator('.progress-wrap label')).toContainText('Waiting for your data');
+  await expect(ask.getByLabel('Value for GetBalance/AccountId')).toHaveValue('9999');
+  await axe(page, 'run-time data dialog');
+  await ask.getByLabel('Value for GetBalance/AccountId').fill('1001');
+  await ask.getByRole('button', { name: 'Send request' }).click();
+  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
+  await expect(preview.getByRole('row').nth(1)).toContainText('Passed');
+  await expect(preview.getByRole('row').nth(2)).toContainText('Passed');
+  await expect(preview.getByRole('row').nth(3)).toContainText('Skipped');
+
+  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
+  const run = (await (await request.get(`/api/runs/${runs[0].id}`)).json()) as Run;
+  const randomId = run.results[0].request?.body.match(/<acc:AccountId>([^<]*)</)?.[1];
+  expect(randomId).toMatch(/^[A-Z]{4}\d{9}$/);
+  expect(randomId).not.toBe('ACCT000123456');
+  expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  expect(run.results[2]).toMatchObject({ outcome: 'skipped', reason: 'Skipped in the workflow.' });
+
+  // Skipping the prompt skips the case; an unsaved workflow can run without saving.
+  await page.getByRole('button', { name: 'Edit workflow' }).click();
+  await step.getByLabel('Step 1: skip Skipped close').uncheck();
+  await step.getByLabel('Step 1: include Skipped close').uncheck();
+  await page.getByRole('button', { name: '▶ Run without saving' }).click();
+  await expect(page.locator('main')).toContainText('unsaved changes will be used');
+  await page.getByRole('button', { name: /Run workflow \(2 case/ }).click();
+  await passVariables(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Start workflow', exact: true }).click();
+  await expect(ask).toBeVisible({ timeout: 15_000 });
+  await ask.getByRole('button', { name: 'Skip this case' }).click();
+  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
+  await expect(preview.getByRole('row').nth(2)).toContainText('Skipped');
+  const latest = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(latest.unsavedSnapshot).toBe(true);
+  expect(latest.results[1].reason).toContain('no data was entered');
+});
+
+test('workflows: test data from a downloaded template is mapped onto the workflow; data that does not match is rejected @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Data', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'bal', name: 'Balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+  };
+  await newWorkflow(page, 'Data flow', [[SOAP_SERVICE, 'Data', file]]);
+  const panel = page.getByRole('region', { name: 'Test data' });
+  await expect(panel).toContainText('No test data');
+  await saveNextAs(page, 'Data flow test data.json');
+  await panel.getByRole('button', { name: '⬇ Download template' }).click();
+  await expect(page.getByRole('status').first()).toContainText('Test-data template saved');
+  const template = (await savedFile<TestDataFile>(page, 'Data flow test data.json'))!;
+  expect(template).toMatchObject({ kind: 'sts-test-data', target: { type: 'workflow', name: 'Data flow' } });
+  expect(template.cases).toEqual([{ step: 1, caseId: 'bal', case: 'Balance', fields: { 'GetBalance/AccountId': '9999' } }]);
+
+  // Data made for another workflow, or naming cases and fields the workflow does not have, is rejected.
+  await queueOpen(page, 'other.json', { ...template, target: { type: 'workflow', name: 'Other flow' } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel.getByRole('alert')).toContainText('made for the workflow “Other flow”, but the open workflow is “Data flow”');
+  await queueOpen(page, 'wrong.json', { ...template, variables: { nope: '1' }, cases: [{ step: 1, caseId: 'bal', case: 'Balance', fields: { 'GetBalance/Nope': 'x' } }, { step: 2, caseId: 'zzz', case: 'Ghost', fields: {} }] });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  const errors = panel.getByRole('alert');
+  await expect(errors).toContainText('field “GetBalance/Nope” does not exist in its request');
+  await expect(errors).toContainText('step 2 has no test case with id “zzz”');
+  await expect(errors).toContainText('Variable “nope” is not used');
+  await expect(panel).toContainText('No test data');
+  await axe(page, 'test data errors');
+
+  await queueOpen(page, 'Data flow test data.json', { ...template, cases: [{ ...template.cases[0], fields: { 'GetBalance/AccountId': '1001' } }] });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await saveNextAs(page, 'Data flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const savedWf = (await savedFile<Workflow>(page, 'Data flow.json'))!;
+  expect(savedWf.testData?.cases[0].fields).toEqual({ 'GetBalance/AccountId': '1001' });
+
+  // Removing the case the data refers to makes the attached data stale.
+  await page.getByRole('listitem', { name: 'Step 1' }).getByLabel('Step 1: include Balance').uncheck();
+  await expect(panel).toContainText('does not match any more');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await confirmDialog(page, 'Discard changes');
+  await expect(panel).toContainText('✓ Mapped');
+
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  const preview = page.getByRole('region', { name: 'Workflow preview' });
+  await expect(preview).toContainText('1 test-data value(s)');
+  await page.getByRole('button', { name: /Run workflow \(1 case/ }).click();
+  await passVariables(page);
+  await confirmDialog(page, 'Start workflow');
+  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
+  await expect(preview.getByRole('row').nth(1)).toContainText('Passed');
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(run.testDataName).toBe('Data flow test data.json');
+  expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  // The server rejects test data that does not match, too.
+  const bad = await request.post('/api/workflows/run', { headers: MUTATE, data: { workflow: savedWf, testData: { ...template, target: { type: 'workflow', name: 'Other' } } } });
+  expect(bad.status()).toBe(400);
+  expect(((await bad.json()) as { error: string }).error).toContain('does not match the workflow');
+});
+
+test('run tests: test data from a template replaces request values; data for other test cases is rejected', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Td cases', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'bal', name: 'Balance from data', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+  };
+  await go(page, 'testcases');
+  await openCases(page, 'Td cases', file);
+  await page.getByRole('link', { name: /Run tests/ }).click();
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  const panel = page.getByRole('region', { name: 'Test data' });
+  await saveNextAs(page, 'Td cases test data.json');
+  await panel.getByRole('button', { name: '⬇ Download template' }).click();
+  await expect(page.getByRole('status').first()).toContainText('Test-data template saved');
+  const template = (await savedFile<TestDataFile>(page, 'Td cases test data.json'))!;
+  expect(template.target).toEqual({ type: 'testcases', name: 'Td cases' });
+
+  await queueOpen(page, 'wf.json', { ...template, target: { type: 'workflow', name: 'Data flow' } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel.getByRole('alert')).toContainText('made for the workflow “Data flow”, not for the test-case file “Td cases”');
+  await queueOpen(page, 'other-cases.json', { ...template, cases: [{ caseId: 'nope', case: 'Unknown', fields: {} }] });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel.getByRole('alert')).toContainText('there is no test case with id “nope”');
+  await queueOpen(page, 'not-json.json', 'this is not json');
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel.getByRole('alert')).toContainText('not a valid JSON file');
+
+  await queueOpen(page, 'Td cases test data.json', { ...template, cases: [{ ...template.cases[0], fields: { 'GetBalance/AccountId': '1001' } }] });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+  await startRunAndWait(page);
+  await expect(liveOutcome(page, 'Balance from data')).toContainText('Passed');
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(run.testDataName).toBe('Td cases test data.json');
+  expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+});
+test('users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity', async ({ page, browser, baseURL }) => {
   await go(page, 'admin');
   const form = page.getByRole('region', { name: 'Add a user' });
   await form.getByLabel('User name').fill('tester');

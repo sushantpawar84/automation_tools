@@ -146,15 +146,6 @@ export interface TestCaseFile {
   cases: TestCase[];
 }
 
-export interface TestCaseFileInfo {
-  name: string;
-  serviceId: string;
-  serviceName: string;
-  caseCount: number;
-  savedAt?: string;
-  revision: string;
-}
-
 export interface Environment {
   id: string;
   name: string;
@@ -219,9 +210,21 @@ export interface Run {
   workflowName?: string;
   /** Names of variables supplied when the run was started (values are never stored). */
   runtimeVariables?: string[];
+  /** Name of the test-data file applied to the run, if any. */
+  testDataName?: string;
+  /** Set while the run waits for the user to enter the data of a case ("Enter at run time"). */
+  pendingInput?: PendingInput;
   serviceNames: string[];
   results: CaseResult[];
   summary: RunSummary;
+}
+
+export interface PendingInput {
+  /** Index of the case in `results`. */
+  caseIndex: number;
+  caseName: string;
+  /** Request fields with their current values (sensitive values are masked). */
+  fields: Array<{ path: string; value: string }>;
 }
 
 export interface RunListItem {
@@ -360,8 +363,6 @@ export interface UserSummary extends UserInfo {
   createdAt: string;
   updatedAt: string;
   projects: number;
-  testCaseFiles: number;
-  workflows: number;
   runs: number;
 }
 
@@ -381,14 +382,28 @@ export interface AdminProject {
   updatedAt: string;
 }
 
-/** One step of a workflow: selected cases from a saved test-case file of one service, run in file order. */
+/** How a workflow case gets its request data. */
+export type CaseDataMode = 'asIs' | 'random' | 'prompt';
+
+export interface WorkflowCaseOptions {
+  /** asIs: the saved request (plus test data); random: random values of the same shape; prompt: the user enters the data when the case is reached. */
+  data: CaseDataMode;
+  /** The case stays in the workflow but is reported as skipped and sends no request. */
+  skip: boolean;
+}
+
+/** One step of a workflow: selected cases of a test-case file of one service, run in file order. */
 export interface WorkflowStep {
   id: string;
   serviceId: string;
-  /** Name of the test-case file in the studio library. */
+  /** Name of the test-case file the cases were loaded from (shown to the user). */
   testCaseFile: string;
+  /** The cases of that file, stored in the workflow so it is self-contained. */
+  cases: TestCase[];
   /** Selected case ids, in the order they appear in the file. */
   caseIds: string[];
+  /** Per selected case; a missing entry means { data: 'asIs', skip: false }. */
+  options: Record<string, WorkflowCaseOptions>;
 }
 
 /** Takes a value from the response of a case in one step and makes it available as ${name} to every later case. */
@@ -401,13 +416,48 @@ export interface WorkflowVariable {
   path: string;
 }
 
+/** A workflow file saved on the user's computer. */
 export interface Workflow {
+  kind?: 'sts-workflow';
+  schemaVersion?: 1;
   id: string;
   name: string;
   description: string;
   steps: WorkflowStep[];
   variables: WorkflowVariable[];
+  /** Test data mapped to this workflow (uploaded and validated against its cases). */
+  testData?: TestDataFile;
   updatedAt?: string;
+}
+
+/** Values for the request fields of test cases and for run-time variables, created from a downloaded template. */
+export interface TestDataFile {
+  kind: 'sts-test-data';
+  schemaVersion: 1;
+  /** File name the data was loaded from (set when uploaded). */
+  fileName?: string;
+  target: { type: 'workflow' | 'testcases'; name: string };
+  /** Values for ${variables} used by the cases. */
+  variables: Record<string, string>;
+  cases: TestDataCase[];
+}
+
+export interface TestDataCase {
+  /** Workflow step number (1-based); absent for test-case files. */
+  step?: number;
+  caseId: string;
+  /** Case name, for readability only. */
+  case: string;
+  /** Request field path → value. */
+  fields: Record<string, string>;
+}
+
+/** Run-time handling of one case, aligned with the cases of a run. */
+export interface CaseRunOptions {
+  data: CaseDataMode;
+  skip: boolean;
+  /** Request field values from the test data. */
+  fields: Record<string, string>;
 }
 
 /** A workflow expanded into the cases that will run. */
@@ -416,9 +466,11 @@ export interface WorkflowPlan {
   cases: TestCase[];
   /** Step number (1-based) of each case in `cases`. */
   stepOfCase: number[];
+  /** Run-time handling of each case in `cases`. */
+  options: CaseRunOptions[];
   steps: Array<{ id: string; serviceName: string; testCaseFile: string; caseCount: number }>;
-  /** Problems that prevent running (missing files, services). */
+  /** Problems that prevent running (missing services, invalid test data). */
   errors: string[];
-  /** Problems that do not prevent running (cases no longer in the file). */
+  /** Problems that do not prevent running. */
   warnings: string[];
 }

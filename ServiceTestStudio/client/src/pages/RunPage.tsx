@@ -1,16 +1,20 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Run, TestCase } from '../../../shared/types.ts';
+import { testCasesTarget } from '../../../shared/testData.ts';
+import type { Run, TestCase, TestDataFile } from '../../../shared/types.ts';
 import { isPotentiallyStateChanging } from '../../../shared/summary.ts';
 import { validateCase } from '../../../shared/validation.ts';
 import { runVariables, type RunVariable } from '../../../shared/variables.ts';
 import { api } from '../api.ts';
 import { RunVariablesDialog, type VariablePromptResult } from '../components/RunVariablesDialog.tsx';
+import { TestDataPanel } from '../components/TestDataPanel.tsx';
 import { Badge, Card, Empty, Help, OutcomeBadge, ScrollRegion } from '../components/ui.tsx';
 import { serviceLabel, useApp } from '../state.tsx';
 
 /** Values entered in this browser tab, offered again on the next run (kept in memory only). */
 let rememberedValues: Record<string, string> = {};
+
+const CUSTOM_URL = '__custom__';
 
 interface PlanRow {
   tc: TestCase;
@@ -35,6 +39,8 @@ export function RunPage() {
       return rememberedValues;
     });
   const timer = useRef<number>(undefined);
+  const [testData, setTestData] = useState<TestDataFile>();
+  const dataTarget = useMemo(() => testCasesTarget(working.fileName ?? 'unsaved test cases', working.cases), [working.fileName, working.cases]);
 
   const envChosen = useRef(false);
   useEffect(() => setSelection(new Set(working.cases.map((c) => c.id))), [working.cases]);
@@ -45,7 +51,27 @@ export function RunPage() {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const env = environments.find((e) => e.id === envId);
-  const endpoint = service ? env?.endpoints[service.id] || service.endpoints[0] || service.operations[0]?.requests[0]?.endpoint || '' : '';
+  const defaultEndpoint = service ? env?.endpoints[service.id] || service.endpoints[0] || service.operations[0]?.requests[0]?.endpoint || '' : '';
+  /** Service URLs known for this service: the chosen environment's first, then other environments, then the service definition. */
+  const urlOptions = useMemo(() => {
+    if (!service) return [];
+    const out: Array<{ url: string; source: string }> = [];
+    const add = (url: string | undefined, source: string) => {
+      const u = url?.trim();
+      if (u && !out.some((o) => o.url === u)) out.push({ url: u, source });
+    };
+    add(defaultEndpoint, env?.endpoints[service.id] ? `${env.name} environment (default)` : 'service definition (default)');
+    for (const e of environments) add(e.endpoints[service.id], `${e.name} environment`);
+    for (const u of service.endpoints) add(u, 'service definition');
+    for (const op of service.operations) for (const r of op.requests) add(r.endpoint, 'project request');
+    return out;
+  }, [service, environments, env, defaultEndpoint]);
+  // undefined = follow the environment's default; CUSTOM_URL = typed by the user.
+  const [urlChoice, setUrlChoice] = useState<string>();
+  const [customUrl, setCustomUrl] = useState('');
+  useEffect(() => setUrlChoice(undefined), [envId]);
+  const endpoint = urlChoice === CUSTOM_URL ? customUrl.trim() : urlChoice ?? defaultEndpoint;
+  const customInvalid = urlChoice === CUSTOM_URL && !/^https?:\/\/[^\s/]+/i.test(customUrl.trim());
 
   const plan = useMemo<PlanRow[]>(() => {
     // Mirrors the runner: a case is blocked when any prerequisite will not pass (not selected, disabled, blocked or ordered later).
@@ -86,6 +112,10 @@ export function RunPage() {
 
   const start = async () => {
     if (!service) return;
+    if (customInvalid) {
+      notify('error', 'The custom service URL is not valid. Enter a full http:// or https:// address, or choose a URL from the list.');
+      return;
+    }
     const runCases = toRun.map((p) => p.tc);
     let runtimeVariables: Record<string, string> = {};
     const vars = runVariables(runCases);
@@ -113,6 +143,7 @@ export function RunPage() {
           </div>
         )}
         {working.dirty && <p>The test cases have unsaved changes; the run will use the current unsaved version and the report will say so.</p>}
+        {testData && <p>Test data “{testData.fileName}” is applied to the request fields it lists.</p>}
         {Object.keys(runtimeVariables).length > 0 && <p>Run-time values provided for: <code>{Object.keys(runtimeVariables).join(', ')}</code>.</p>}
       </>
     );
@@ -120,13 +151,16 @@ export function RunPage() {
     setRun(undefined);
     try {
       const cases = working.cases.filter((c) => selection.has(c.id));
+      const ids = new Set(cases.map((c) => c.id));
       const { id } = await api.post<{ id: string }>('/api/runs', {
         cases,
         environmentId: envId || undefined,
+        endpoint: endpoint && endpoint !== defaultEndpoint ? endpoint : undefined,
         runtimeVariables,
         failurePolicy: policy,
         testCaseFile: working.fileName ?? '(unsaved)',
         unsavedSnapshot: working.dirty || !working.fileName,
+        testData: testData ? { ...testData, cases: testData.cases.filter((c) => ids.has(c.caseId)) } : undefined,
       });
       poll(id);
     } catch (e) {
@@ -156,7 +190,7 @@ export function RunPage() {
 
   return (
     <>
-      {varPrompt && <RunVariablesDialog variables={varPrompt.vars} environment={environments.find((e) => e.id === envId)} remembered={remembered} onDone={varPrompt.resolve} />}
+      {varPrompt && <RunVariablesDialog variables={varPrompt.vars} environment={environments.find((e) => e.id === envId)} remembered={{ ...(testData?.variables ?? {}), ...remembered }} onDone={varPrompt.resolve} />}
       <div className="page-head">
         <h1>Run tests</h1>
         <p className="lead">Check what will run, then start. Cases run one after another in the order shown.</p>
@@ -175,12 +209,41 @@ export function RunPage() {
             </select>
             <small>Target: <code className="break">{endpoint || 'none — configure an endpoint in Environments'}</code></small>
           </div>
+          <div className="field">
+            <label htmlFor="run-url">Service URL</label>
+            <select
+              id="run-url"
+              value={urlChoice === CUSTOM_URL ? CUSTOM_URL : endpoint && urlOptions.some((o) => o.url === endpoint) ? endpoint : ''}
+              onChange={(e) => setUrlChoice(e.target.value === defaultEndpoint ? undefined : e.target.value)}
+              aria-describedby="run-url-hint"
+            >
+              {!defaultEndpoint && <option value="">— no URL configured —</option>}
+              {urlOptions.map((o) => <option key={o.url} value={o.url}>{o.url} — {o.source}</option>)}
+              <option value={CUSTOM_URL}>Custom URL…</option>
+            </select>
+            {urlChoice === CUSTOM_URL && (
+              <div className="endpoint-custom">
+                <label htmlFor="run-url-custom">Custom service URL</label>
+                <input id="run-url-custom" type="url" placeholder="https://host:port/path" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} aria-invalid={customInvalid} />
+                {customInvalid && customUrl.trim() !== '' && <p className="field-error" role="alert">Enter a full http:// or https:// address.</p>}
+              </div>
+            )}
+            <small id="run-url-hint">Defaults to the URL set for this service in the chosen environment. Change it here for this run only; the environment is not changed.</small>
+          </div>
           <fieldset className="radio-inline">
             <legend>If a test fails</legend>
             <label><input type="radio" name="policy" checked={policy === 'continue'} onChange={() => setPolicy('continue')} /> Continue with independent cases</label>
             <label><input type="radio" name="policy" checked={policy === 'stop'} onChange={() => setPolicy('stop')} /> Stop the run</label>
           </fieldset>
         </div>
+        <TestDataPanel
+          idPrefix="run"
+          target={dataTarget}
+          data={testData}
+          onChange={setTestData}
+          templateName={working.fileName ?? `${service.name} tests`}
+          help={<>Download a template with every request field of these test cases, change the values and upload it. The values replace the saved request values for this run only. The file must belong to these cases: an unknown case, field or variable is rejected with a message.</>}
+        />
       </Card>
 
       <Card title="Preview" id="preview-title" actions={

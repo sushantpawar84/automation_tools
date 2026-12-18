@@ -43,27 +43,9 @@ CREATE TABLE IF NOT EXISTS projects (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 );
-CREATE TABLE IF NOT EXISTS testcase_files (
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL COLLATE NOCASE,
-  service_id TEXT NOT NULL,
-  service_name TEXT,
-  case_count INTEGER NOT NULL,
-  saved_at TEXT,
-  revision TEXT NOT NULL,
-  content TEXT NOT NULL,
-  PRIMARY KEY (user_id, name)
-);
 CREATE TABLE IF NOT EXISTS environments (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   data TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS workflows (
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  data TEXT NOT NULL,
-  PRIMARY KEY (user_id, id)
 );
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
@@ -73,6 +55,9 @@ CREATE TABLE IF NOT EXISTS runs (
   data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS runs_user ON runs(user_id, started_at DESC);
+-- Test cases and workflows are saved as files on the user's computer, never in the studio.
+DROP TABLE IF EXISTS testcase_files;
+DROP TABLE IF EXISTS workflows;
 `;
 
 let db: DatabaseSync | undefined;

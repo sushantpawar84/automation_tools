@@ -154,7 +154,11 @@ After creation:
 2. Generate a new Task ID when the worksheet uses Task IDs.
 3. Set the initial status to `Not Started`.
 4. Set initial progress to `0%`.
-5. Immediately add the newly created task to today's dashboard.
+5. Add the comment `[MM/DD - Not Started] Task Created on <date>` to the Notes / Comments column (created if missing).
+6. An **Add to Today's Dashboard** checkbox at the top of the popup (checked by default) decides where the task goes:
+   checked - added to today's dashboard (Start Date defaults to today); unchecked - only added to the task list
+   (Add Existing Task), and Start Date stays empty unless the user entered one.
+   Tasks created from **Plan my week** are added to the selected day instead (no checkbox).
 
 ### Required New Task Fields
 
@@ -224,6 +228,12 @@ A **Plan my week** popup lets the user plan at most one week (today + 6 days):
 3. Add tasks to the panel (and remove with ✕), then **Save**. Repeat for other days.
 - A task planned for a day does not appear in any other list (other days, Add Existing Task, or Today's Focus) until that day arrives; planning today's date edits today's list.
 - When a task is placed on a day (planner, spill, Add Existing Task or automatic carry-over), the Excel `Start Date` column is set to that date. If the worksheet has no Start Date column, add one after the last column (extending an Excel table on the header row).
+
+### 8.8 Day Arrows on the Dashboard
+At the top right of the dashboard (below the header) **<** and **>** arrows with the shown date switch the dashboard
+between today and each planned day of the week (today + 6 days). A future day shows that day's planned tasks as cards:
+- Complete, Change status, Edit and comments work as on today; **Remove** takes the task off that day; Spill to tomorrow is only shown for today.
+- Drag-to-reorder, **Add existing task(s)** and **Create new task** (checkbox "Add to the dashboard of <date>") act on the day being shown.
 
 ---
 

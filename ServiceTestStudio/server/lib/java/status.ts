@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { promises as fs } from 'node:fs';
-import { parseBody, type Stmt } from './parse.ts';
+import { parseBody, type JavaFile, type Stmt } from './parse.ts';
 import type { ClassRef, JavaProject } from './project.ts';
 import { maskJava } from './source.ts';
 
@@ -69,11 +69,16 @@ export class StatusResolver {
     return mapping;
   }
 
-  /** Numeric response status code for a constant reference like "CEBeanConstants.CEBEAN_ERROR_INVALID_PHONE" or "StatusWrapper.INFO_SUCCESS". */
-  async codeFor(constantRef: string): Promise<{ code?: string; via?: string }> {
+  /**
+   * Response status code for a constant reference like "CEBeanConstants.CEBEAN_ERROR_INVALID_PHONE", "StatusWrapper.INFO_SUCCESS"
+   * or a string code such as "ResponseStatus.USR_0001" (resolved through `from`'s imports).
+   */
+  async codeFor(constantRef: string, from?: JavaFile): Promise<{ code?: string; via?: string; label?: string }> {
     const mapping = await this.init();
     const name = constantRef.split('.').pop()!.trim();
     if (/^\d+$/.test(name)) return { code: name, via: 'literal' };
+    const owner = constantRef.match(/^([A-Z]\w*)\s*\.\s*[A-Z][A-Z0-9_]*$/)?.[1];
+    if (owner === 'ResponseStatus') return this.stringCode(owner, name, from);
     if (/StatusWrapper\s*\.\s*/.test(constantRef) && this.wrapperRef) {
       const code = intLiteral(this.wrapperRef.cls.fields.get(name)?.init);
       if (code) return { code, via: `StatusWrapper.${name}` };
@@ -83,6 +88,18 @@ export class StatusResolver {
     if (mapping.size && this.mapperDefault && /^CEBEAN_/.test(name)) return { code: this.mapperDefault, via: 'StatusMapper default' };
     const raw = intLiteral(this.beanConstants?.cls.fields.get(name)?.init);
     return raw ? { code: raw, via: 'CEBeanConstants value' } : {};
+  }
+
+  /**
+   * String status codes, e.g. `ResponseStatus.USR_0001 = "USR-0001"`. The meaning (SUCCESS, VAL_ERR, …) is read from a
+   * registration like `RES_STATUS.put(USR_0001, getStatus(USR_0001, INFO, SUCCESS))` in the same class.
+   */
+  private async stringCode(owner: string, name: string, from?: JavaFile): Promise<{ code?: string; via?: string; label?: string }> {
+    const ref = await this.project.resolveType(owner, from);
+    const code = ref?.cls.fields.get(name)?.init?.trim().match(/^"([^"]*)"$/)?.[1];
+    if (!ref || code === undefined) return {};
+    const meaning = ref.file.src.text.match(new RegExp(`\\(\\s*${name}\\s*,\\s*[A-Za-z_]\\w*\\s*,\\s*([A-Za-z_]\\w*)\\s*\\)`))?.[1];
+    return { code, via: `${owner}.${name}`, label: meaning };
   }
 }
 

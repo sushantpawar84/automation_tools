@@ -5,7 +5,9 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { summarize } from '../../shared/summary.ts';
-import type { CaseResult, TestCase } from '../../shared/types.ts';
+import { applyFields, listFields, randomizeBody } from '../../shared/requestFields.ts';
+import { testDataTemplate, validateTestData, workflowTarget } from '../../shared/testData.ts';
+import type { CaseResult, TestCase, Workflow } from '../../shared/types.ts';
 import { validateCase } from '../../shared/validation.ts';
 import { checkUrl, PolicyError } from '../../server/lib/http.ts';
 import { serviceFromRestUrl, splitRestUrl } from '../../server/lib/rest.ts';
@@ -20,6 +22,48 @@ const MB = 15 * 1024 * 1024;
 const tc = (over: Partial<TestCase> = {}): TestCase => ({
   id: 'a', name: 'n', description: '', serviceId: 's', operationId: 'o', enabled: true, status: 'ready',
   headers: {}, body: '', assertions: [{ id: '1', type: 'statusCode', expected: '200' }], extract: [], dependsOn: [], tags: [], ...over,
+});
+
+describe('Request fields, random data and test data', () => {
+  const soap = '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><x:Rq xmlns:x="urn:x"><x:Id>AB-1234</x:Id><x:Item>a</x:Item><x:Item>b&amp;c</x:Item><x:Token>${token}</x:Token><x:On>true</x:On></x:Rq></s:Body></s:Envelope>';
+
+  it('lists and sets XML and JSON leaf fields by path, numbering repeated elements', () => {
+    assert.deepEqual(listFields(soap).map((f) => [f.path, f.value]), [['Rq/Id', 'AB-1234'], ['Rq/Item[1]', 'a'], ['Rq/Item[2]', 'b&c'], ['Rq/Token', '${token}'], ['Rq/On', 'true']]);
+    const set = applyFields(soap, { 'Rq/Item[2]': 'x<y', 'Rq/Missing': '1' });
+    assert.match(set.body, /<x:Item>a<\/x:Item><x:Item>x&lt;y<\/x:Item>/);
+    assert.deepEqual(set.unknown, ['Rq/Missing']);
+    const json = applyFields('{"a":{"n":5,"list":[{"id":"x"}]}}', { 'a.n': '7', 'a.list[0].id': 'y' });
+    assert.deepEqual(JSON.parse(json.body), { a: { n: 7, list: [{ id: 'y' }] } });
+  });
+
+  it('random data keeps the shape of each value, and keeps variables and flags', () => {
+    const fields = Object.fromEntries(listFields(randomizeBody(soap)).map((f) => [f.path, f.value]));
+    assert.match(fields['Rq/Id'], /^[A-Z]{2}-\d{4}$/);
+    assert.equal(fields['Rq/Token'], '${token}');
+    assert.equal(fields['Rq/On'], 'true');
+  });
+
+  it('maps test data onto a workflow by step and case, and lists every mismatch', () => {
+    const w: Workflow = {
+      id: 'w', name: 'Flow', description: '', variables: [],
+      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [tc({ id: 'c1', name: 'One', body: soap }), tc({ id: 'c2', name: 'Two' })], caseIds: ['c1'], options: {} }],
+    };
+    const target = workflowTarget(w);
+    const template = testDataTemplate(target);
+    assert.deepEqual(template.variables, { token: '' });
+    assert.deepEqual(template.cases.map((c) => [c.step, c.caseId, Object.keys(c.fields).length]), [[1, 'c1', 5]]);
+    const ok = validateTestData({ ...template, variables: { token: 't' }, cases: [{ step: 1, caseId: 'c1', case: 'One', fields: { 'Rq/Id': 42 } }] }, target, 'd.json');
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.data?.cases[0].fields, { 'Rq/Id': '42' });
+    const bad = validateTestData({ ...template, target: { type: 'workflow', name: 'Other' }, variables: { nope: 'x' }, cases: [{ step: 1, caseId: 'c2', case: 'Two', fields: {} }, { step: 1, caseId: 'c1', fields: { 'Rq/X': '1' } }] }, target);
+    assert.equal(bad.data, undefined);
+    assert.equal(bad.errors.length, 4);
+    assert.match(bad.errors.join('\n'), /made for the workflow “Other”/);
+    assert.match(bad.errors.join('\n'), /no test case with id “c2”/);
+    assert.match(bad.errors.join('\n'), /field “Rq\/X” does not exist/);
+    assert.match(bad.errors.join('\n'), /Variable “nope” is not used/);
+    assert.match(validateTestData({ kind: 'other' }, target).errors[0], /not a Service Test Studio test-data file/);
+  });
 });
 
 describe('SoapUI import', () => {

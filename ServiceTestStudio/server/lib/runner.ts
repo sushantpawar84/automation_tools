@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { randomUUID } from 'node:crypto';
-import type { Assertion, AssertionResult, CaseResult, Environment, Run, Service, TestCase } from '../../shared/types.ts';
+import { applyFields, listFields, randomizeBody } from '../../shared/requestFields.ts';
+import type { Assertion, AssertionResult, CaseResult, CaseRunOptions, Environment, Run, Service, TestCase } from '../../shared/types.ts';
 import { summarize } from '../../shared/summary.ts';
 import { validateCase } from '../../shared/validation.ts';
 import { SENSITIVE_VARIABLE } from '../../shared/variables.ts';
@@ -20,9 +21,15 @@ export interface RunRequest {
   testCaseFile: string;
   unsavedSnapshot: boolean;
   workflowName?: string;
+  /** Run-time handling of each case (aligned with `cases`): skip, random data, prompt, test-data values. */
+  options?: CaseRunOptions[];
+  testDataName?: string;
+  /** Service URL chosen on the Run page per service id; replaces the environment's endpoint for this run only. */
+  endpointOverrides?: Record<string, string>;
 }
 
-const active = new Map<string, { run: Run; controller: AbortController; ownerId: string }>();
+type InputResolver = (values: Record<string, string> | null) => void;
+const active = new Map<string, { run: Run; controller: AbortController; ownerId: string; input?: InputResolver }>();
 
 const SENSITIVE_HEADER = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|.*token.*|.*secret.*|.*password.*)$/i;
 const SENSITIVE_FIELDS = ['password', 'passwd', 'pwd', 'pin', 'ssn', 'secret', 'token', 'accesstoken', 'apikey', 'passphrase', 'cvv', 'cardnumber', 'accountnumber', 'securityanswer'];
@@ -230,12 +237,13 @@ export function startRun(req: RunRequest): Run {
     id,
     status: 'running',
     startedAt: new Date().toISOString(),
-    environmentName: req.environment?.name ?? 'Service default endpoints',
+    environmentName: (req.environment?.name ?? 'Service default endpoints') + Object.values(req.endpointOverrides ?? {}).map((u) => ` · service URL ${u}`).join(''),
     failurePolicy: req.failurePolicy,
     testCaseFile: req.testCaseFile,
     unsavedSnapshot: req.unsavedSnapshot,
     workflowName: req.workflowName,
     runtimeVariables: Object.keys(req.runtimeVariables ?? {}),
+    testDataName: req.testDataName,
     serviceNames: [...new Set(results.map((r) => r.serviceName))],
     results,
     summary: summarize(results, 0),
@@ -264,6 +272,31 @@ export function cancelRun(id: string): boolean {
   return true;
 }
 
+/** Answers the run's request for case data: field values to apply, or null to skip the case. */
+export function provideInput(id: string, values: Record<string, string> | null): boolean {
+  const a = active.get(id);
+  if (!a || a.ownerId !== currentUserId() || !a.input) return false;
+  a.input(values);
+  return true;
+}
+
+/** Pauses the run until the user answers (or the run is cancelled, which yields null). */
+function waitForInput(run: Run, signal: AbortSignal): Promise<Record<string, string> | null> {
+  return new Promise((resolve) => {
+    const a = active.get(run.id);
+    const done: InputResolver = (values) => {
+      signal.removeEventListener('abort', onAbort);
+      if (a) a.input = undefined;
+      run.pendingInput = undefined;
+      resolve(values);
+    };
+    const onAbort = () => done(null);
+    if (signal.aborted) return done(null);
+    signal.addEventListener('abort', onAbort);
+    if (a) a.input = done;
+  });
+}
+
 async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<void> {
   const started = Date.now();
   const env = resolveEnvironment(req.environment, req.runtimeVariables);
@@ -284,6 +317,11 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
 
     if (!tc.enabled) {
       finish('skipped', 'Disabled.');
+      continue;
+    }
+    const opt = req.options?.[i];
+    if (opt?.skip) {
+      finish('skipped', 'Skipped in the workflow.');
       continue;
     }
     if (signal.aborted) {
@@ -324,7 +362,7 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
       finish('blocked', 'The service or operation for this case is no longer available.');
       continue;
     }
-    const base = req.environment?.endpoints[svc.id] || svc.endpoints[0] || op.requests[0]?.endpoint || '';
+    const base = req.endpointOverrides?.[svc.id] || req.environment?.endpoints[svc.id] || svc.endpoints[0] || op.requests[0]?.endpoint || '';
     if (!base) {
       finish('blocked', 'No endpoint is configured for this service. Set one in Environments.');
       continue;
@@ -336,7 +374,29 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     const url = substitute(joinUrl(base, fillPathParams(pathTemplate, vars, missing)), vars, missing);
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(tc.headers)) headers[k] = substitute(v, vars, missing);
-    const body = substitute(tc.body, vars, missing);
+    let prepared = opt?.data === 'random' ? randomizeBody(tc.body) : tc.body;
+    if (opt && Object.keys(opt.fields).length) prepared = applyFields(prepared, opt.fields).body;
+    const bodyMissing = new Set<string>();
+    let body = substitute(prepared, vars, bodyMissing);
+    if (opt?.data === 'prompt') {
+      const shown = listFields(body).map((f) => ({ path: f.path, value: maskText(f.value, env.secrets) }));
+      run.pendingInput = { caseIndex: i, caseName: tc.name, fields: shown };
+      const values = await waitForInput(run, signal);
+      if (signal.aborted) {
+        finish('notRun', 'Run was cancelled while waiting for data.');
+        continue;
+      }
+      if (values === null) {
+        finish('skipped', 'Skipped by the user: no data was entered at run time.');
+        continue;
+      }
+      // Masked values that come back unchanged keep the real value.
+      const changed = Object.fromEntries(Object.entries(values).filter(([p, v]) => shown.find((f) => f.path === p)?.value !== v));
+      body = applyFields(body, changed).body;
+      bodyMissing.clear();
+      for (const m of body.matchAll(VAR_PATTERN)) if (!vars.has(m[1])) bodyMissing.add(m[1]);
+    }
+    for (const n of bodyMissing) missing.add(n);
     if (missing.size) {
       finish('blocked', `Unresolved variable(s): ${[...missing].map((n) => (env.unavailable.has(n) ? `${n} (${env.unavailable.get(n)})` : n)).join(', ')}. Provide a value when starting the run or in the environment.`);
       continue;

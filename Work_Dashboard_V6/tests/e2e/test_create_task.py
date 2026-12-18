@@ -1,7 +1,9 @@
 """Create task dialog: validation inside the popup, saving to Excel, dependencies, server-side checks, rollback."""
+import json, re
 import pytest
 from playwright.sync_api import expect
 import data_factory as df
+from conftest import STATE_FILE
 
 
 def open_form(app):
@@ -26,6 +28,7 @@ def submit(form):
 @pytest.mark.sanity
 def test_create_task_saves_row_and_adds_to_today(app):
     form = open_form(app)
+    expect(form.locator('input[name=addToToday]')).to_be_checked()
     fill_required(form)
     form.locator('select[name=subcategory]').select_option('Automation')
     form.locator('input[name=dueDate]').fill('2026-12-15')
@@ -37,6 +40,24 @@ def test_create_task_saves_row_and_adds_to_today(app):
     assert (row['Category'], row['Sub Category'], row['Owner'], row['Priority'], row['Source'], row['Status']) == \
         ('Delivery', 'Automation', 'Alice', 'High', 'Email', 'Not Started')
     assert row['Start Date'].date() == df.TODAY and row['Due Date'].date().isoformat() == '2026-12-15'
+    assert re.fullmatch(r'\[\d\d/\d\d - Not Started\] Task Created on 09-Dec-2026', row['Comments/Notes'])
+
+
+@pytest.mark.sanity
+def test_create_task_without_add_to_today_goes_to_task_list(app):
+    form = open_form(app)
+    fill_required(form, 'Backlog task')
+    form.locator('input[name=addToToday]').uncheck()
+    submit(form)
+    expect(app.page.locator('#newDlg')).to_be_hidden()
+    expect(app.card('T-012')).to_have_count(0)
+    state = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+    assert 'T-012' not in state['today'] and 'T-012' not in {x for ids in state['plan'].values() for x in ids}
+    row = app.excel()['T-012']
+    assert row['Status'] == 'Not Started' and row['Start Date'] is None
+    assert row['Comments/Notes'].endswith('Task Created on 09-Dec-2026')
+    app.page.locator('#btnAddExisting').click()
+    expect(app.page.locator('#available .pickRow[data-id="T-012"]')).to_be_visible()
 
 
 @pytest.mark.sanity

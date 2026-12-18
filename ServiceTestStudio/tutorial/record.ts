@@ -14,6 +14,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installFilePickers, queueOpen, saveNextAs } from '../tests/e2e/files.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(process.env.TUTORIAL_OUT ?? path.join(root, '.tutorial-work'));
@@ -174,6 +175,7 @@ async function main() {
     await waitFor(`${BASE}/api/health`);
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, baseURL: BASE, reducedMotion: 'reduce' });
     page = await context.newPage();
+    await installFilePickers(page);
     const cdp = await context.newCDPSession(page);
     let frameNo = 0;
     cdp.on('Page.screencastFrame', (f: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
@@ -218,12 +220,6 @@ async function changePassword(current: string, next: string) {
 async function signOut() {
   await click(page.getByRole('banner').getByRole('button', { name: 'Sign out' }), 1200);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-}
-
-async function apiPost(url: string, data: unknown) {
-  const r = await page.request.post(BASE + url, { data, headers: { 'X-STS-Request': '1' } });
-  if (!r.ok()) throw new Error(`${url}: ${r.status()} ${await r.text()}`);
-  return r.json();
 }
 
 async function script() {
@@ -404,15 +400,13 @@ async function script() {
   await click(page.getByRole('button', { name: /Add 1 case\(s\)/ }), 900);
   await caption('Arrange the execution order with the arrows: the Login case should run first.');
   await click(page.getByRole('button', { name: 'Move Login up' }), 900);
-  await shot('Test cases — order, import and save', ['Execution order with ↑ ↓', 'Import a test-case file', 'Save / Save as… to the studio library', 'Tick cases for bulk actions'], [
+  await shot('Test cases — order, import and save', ['Execution order with ↑ ↓', 'Import a test-case file', 'Save / Save as… to a file on your computer', 'Tick cases for bulk actions'], [
     [page.getByRole('list', { name: 'Test cases in execution order' }), 'Execution order'],
     [page.getByRole('button', { name: 'Save', exact: true }), 'Save'],
   ]);
-  await caption('Save the list as a test-case file in your studio library.');
-  await click(page.getByRole('button', { name: 'Save', exact: true }), 800);
-  await click(page.getByRole('dialog').getByRole('button', { name: 'Studio library' }), 600);
-  await type(page.getByRole('dialog').getByLabel('File name'), 'Smoke SOAP');
-  await click(page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }), 900);
+  await caption('Save the list as a test-case file in a folder on your computer.');
+  await saveNextAs(page, 'Smoke SOAP.json');
+  await click(page.getByRole('button', { name: 'Save', exact: true }), 900);
   await expect(page.locator('.file-status')).toContainText('Saved');
 
   chapter = 'User · Environments';
@@ -484,32 +478,32 @@ async function script() {
   await caption('Passwords, tokens and env: secrets are masked everywhere.');
 
   chapter = 'User · Workflows';
-  // A REST test-case file prepared the same way as Smoke SOAP.
-  await apiPost('/api/testcases', {
-    name: 'Account checks', overwrite: true,
-    file: {
-      schemaVersion: 1, name: 'Account checks', serviceId: rest.id, serviceName: rest.name,
-      cases: [{
-        id: 'acct', name: 'Get account', description: '', serviceId: rest.id, operationId: rest.operations.find((o) => o.name.startsWith('account (GET)'))!.id,
-        enabled: true, status: 'ready', method: 'GET', path: '/api/accounts/${accountId}', headers: { Authorization: 'Bearer ${bearer}' }, body: '',
-        assertions: [{ id: 'a1', type: 'jsonPathEquals', path: 'status', expected: 'ACTIVE' }], extract: [], dependsOn: [], tags: [],
-      }],
-    },
-  });
+  // A REST test-case file prepared the same way as Smoke SOAP, and the Smoke SOAP file saved above.
+  const accountChecks = {
+    schemaVersion: 1, name: 'Account checks', serviceId: rest.id, serviceName: rest.name,
+    cases: [{
+      id: 'acct', name: 'Get account', description: '', serviceId: rest.id, operationId: rest.operations.find((o) => o.name.startsWith('account (GET)'))!.id,
+      enabled: true, status: 'ready', method: 'GET', path: '/api/accounts/${accountId}', headers: { Authorization: 'Bearer ${bearer}' }, body: '',
+      assertions: [{ id: 'a1', type: 'jsonPathEquals', path: 'status', expected: 'ACTIVE' }], extract: [], dependsOn: [], tags: [],
+    }],
+  };
+  const smokeSoap = await page.evaluate(() => (window as unknown as { __stsFiles: Record<string, string> }).__stsFiles['Smoke SOAP.json']);
   await goTo(nav(/^Workflows/), 1000);
-  await caption('Workflows chain saved test cases of several services and pass values between them.');
+  await caption('Workflows chain test-case files of several services and pass values between them.');
   await click(page.getByRole('button', { name: '+ New workflow' }), 600);
   await type(page.getByLabel('Workflow name'), 'Login then account');
   await click(page.getByRole('button', { name: '+ Add step' }), 600);
   const step1 = page.getByRole('listitem', { name: 'Step 1' });
   await pick(step1.getByLabel('Service'), { label: SOAP_SERVICE });
-  await pick(step1.getByLabel('Test-case file'), 'Smoke SOAP');
+  await queueOpen(page, 'Smoke SOAP.json', smokeSoap);
+  await click(step1.getByRole('button', { name: 'Load test-case file for step 1…' }), 600);
   await click(step1.getByRole('button', { name: 'Select none' }), 300);
   await click(step1.getByLabel('Step 1: include Login'), 300);
   await click(page.getByRole('button', { name: '+ Add step' }), 600);
   const step2 = page.getByRole('listitem', { name: 'Step 2' });
   await pick(step2.getByLabel('Service'), { label: REST_SERVICE });
-  await pick(step2.getByLabel('Test-case file'), 'Account checks');
+  await queueOpen(page, 'Account checks.json', accountChecks);
+  await click(step2.getByRole('button', { name: 'Load test-case file for step 2…' }), 600);
   await caption('Pass the session token from the SOAP login to the REST call as ${bearer}.');
   await click(page.getByRole('button', { name: '+ Add variable' }), 500);
   const v = page.getByRole('group', { name: 'Variable 1' });
@@ -518,12 +512,13 @@ async function script() {
   await pick(v.getByLabel('Response of test case'), { label: 'Login' });
   await pick(v.getByLabel('Read from'), 'xmlElement');
   await type(v.getByLabel('XML element'), 'SessionToken');
-  await shot('Workflows', ['Step = service + saved test-case file + chosen cases', 'Variables passed between steps', 'Save, then ▶ Run…'], [
+  await shot('Workflows', ['Step = service + test-case file + chosen cases', 'Per case: as saved, random data, enter at run time, or skip', 'Variables passed between steps', 'Test data from a template', 'Save to a file, then ▶ Run…'], [
     [step2, 'Step 2'],
     [v, 'Variable passed on'],
   ]);
+  await saveNextAs(page, 'Login then account.json');
   await click(page.getByRole('button', { name: 'Save workflow' }), 900);
-  await expect(status()).toContainText('saved with 2 step(s)');
+  await expect(status()).toContainText('saved to');
 
   chapter = 'User · Run workflow';
   await click(page.getByRole('button', { name: '▶ Run…' }), 1200);

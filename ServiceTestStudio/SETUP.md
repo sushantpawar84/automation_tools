@@ -50,7 +50,7 @@ If Node.js is missing or too old, install the LTS version from <https://nodejs.o
 
 1. Copy or clone the `ServiceTestStudio` folder to the new machine, e.g. `C:\tools\ServiceTestStudio`.
 2. **Do not copy** these generated folders: `node_modules`, `dist`, `test-results`, `playwright-report`, `.e2e-data`.
-3. Copy `data\` only if you want to bring the users and all their projects, test cases, environments, workflows and
+3. Copy `data\` only if you want to bring the users and all their projects, environments and
    run history along (see [Moving your data](#moving-your-data)). Without it, the studio starts with only the default administrator.
 4. Open a terminal in the folder:
 
@@ -132,7 +132,7 @@ The defaults work for most setups. All settings are environment variables. Set t
 
 | Variable | Default | When to change it |
 |---|---|---|
-| `STS_PORT` / `STS_HOST` | `4173` / `127.0.0.1` | Change the port if 4173 is taken. The default host only accepts connections from this machine; set `STS_HOST=0.0.0.0` so other users can open the studio from their own machines (`http://<server-name>:4173`), and allow the port in the Windows firewall. |
+| `STS_PORT` / `STS_HOST` | `4173` / `0.0.0.0` | Change the port if 4173 is taken. The default host lets other users open the studio from their own machines (`http://<server-name>:4173`) once the port is allowed in the Windows firewall; set `STS_HOST=127.0.0.1` to accept connections from this machine only. |
 | `STS_DATA_DIR` | `./data` | Folder of the database file `sts.db` that holds users, sessions and all users' data. |
 | `STS_SESSION_HOURS` | `12` | Users are signed out after this many hours without activity. |
 | `STS_SECURE_COOKIES` | `false` | Set to `true` when users reach the studio over HTTPS (e.g. behind a TLS reverse proxy). |
@@ -173,7 +173,7 @@ paths, then run `.\start-sts.ps1`:
 ```powershell
 Set-Location $PSScriptRoot
 $env:STS_WORKSPACE_ROOT = 'C:\repos\my-product'     # optional: base for relative source paths
-# $env:STS_HOST          = '0.0.0.0'                 # optional: let other machines sign in
+# $env:STS_HOST          = '127.0.0.1'               # optional: only this machine can sign in (default: all machines)
 # $env:STS_ALLOWED_HOSTS = '*.example.com'           # optional: restrict outbound hosts (default: all)
 # $env:STS_DATA_DIR      = 'C:\tools\sts-data'       # optional: keep the database outside the install folder
 # $env:NODE_USE_SYSTEM_CA = '1'                      # optional: trust the Windows certificate store
@@ -185,12 +185,12 @@ npm start
 
 ## Step 6 – First sign-in and user setup
 
-1. Open <http://127.0.0.1:4173> (or `http://<server-name>:4173` from another machine when `STS_HOST=0.0.0.0`).
+1. Open <http://127.0.0.1:4173> (or `http://<server-name>:4173` from another machine).
 2. Sign in with user name **`admin`** and the one-time password **`admin`**.
 3. You are asked to **choose a new password** (at least 8 characters). The default password stops working after this.
 4. Open **Administration** and add the people who will use the studio:
    * enter a **user name**, an optional **display name**, the **role** and a **temporary password**, then click *Add user*;
-   * **User**: works only on their own code settings, environments, projects, test cases, workflows and reports;
+   * **User**: works only on their own code settings, environments, projects and reports (test cases and workflows are files on their own computer);
    * **Administrator**: additionally manages users and roles, manages every user's projects, and can *Act as* any user.
 5. Give each user their user name and temporary password. At their first sign-in they must choose their own password.
 
@@ -264,7 +264,8 @@ indexes that root too, so calls into helper, DAO and bean classes next to the cl
 ```powershell
 npm test               # type-check + build + unit tests + Playwright UI regression (Chrome)
 npm run test:unit      # unit tests only
-npm run test:e2e       # UI regression only
+powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite full     # Full E2E regression
+powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite sanity   # Sanity E2E (core features only)
 ```
 
 The UI tests start their own studio on port 4174 and a mock service on port 4010. They use their own database in
@@ -278,8 +279,9 @@ Set `PW_CHANNEL=chromium` to use a Playwright-installed Chromium instead of Chro
 Everything is stored in one SQLite database under `STS_DATA_DIR` (default `data\`):
 
 ```text
-data\sts.db       users, sessions, each user's code settings, projects, test-case files,
-                  environments (secrets are only referenced as env:NAME), workflows and run results
+data\sts.db       users, sessions, each user's code settings, projects,
+                  environments (secrets are only referenced as env:NAME) and run results
+                  (test cases, workflows and test data are files on the users' computers, never stored here)
 data\sts.db-wal   recent changes not yet merged into sts.db (present while the studio runs)
 data\sts.db-shm   shared-memory index for sts.db-wal
 ```
@@ -326,7 +328,7 @@ npm start
 | "The user name or password is incorrect" | Check the spelling (user names are not case-sensitive, passwords are). An administrator can reset the password on the *Administration* page. |
 | "Too many failed sign-in attempts" | Wait one minute, then try again. |
 | You are sent back to *Sign in* | The session expired (`STS_SESSION_HOURS`), an administrator reset your password, or your account was deleted. Sign in again. |
-| Other machines cannot open the studio | Set `STS_HOST=0.0.0.0`, restart, and allow port 4173 (or `STS_PORT`) in the Windows firewall. |
+| Other machines cannot open the studio | Make sure `STS_HOST` is not set to `127.0.0.1`, restart, and allow port 4173 (or `STS_PORT`) in the Windows firewall (elevated PowerShell: `New-NetFirewallRule -DisplayName "Service Test Studio" -Direction Inbound -Protocol TCP -LocalPort 4173 -Action Allow`). Corporate group policy or VPN client isolation may still block inbound connections. |
 | `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite` | Node is too old. Install Node 22.18 or later (24 LTS recommended). |
 | `database is locked` | Another program (e.g. a backup tool or a second studio) has `sts.db` open. Stop it, or give each studio its own `STS_DATA_DIR`. |
 | `… is outside the workspace folder` in *Find the class* | The relative path climbs out of `STS_WORKSPACE_ROOT`. Enter a full path instead. If full paths are rejected too, `STS_RESTRICT_FOLDERS=true` is set. |

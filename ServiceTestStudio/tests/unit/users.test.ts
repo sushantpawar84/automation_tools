@@ -99,24 +99,22 @@ describe('Users, roles and per-user data', () => {
     assert.equal((await bob.call('GET', '/api/admin/users')).status, 403, 'users cannot manage users');
   });
 
-  it("keeps each user's projects, test cases, environments and workflows private", async () => {
+  it("keeps each user's projects and environments private; services of other users cannot be used", async () => {
     const p = await alice.call('POST', '/api/rest/import', { url: 'http://127.0.0.1:4010/api/accounts/{id}', methods: ['GET'], projectName: 'Alice REST' });
     assert.equal(p.status, 201);
     const serviceId = p.data.services[0].id;
-    const file = { schemaVersion: 1, name: 'alice-cases', serviceId, serviceName: 'svc', cases: [] };
-    assert.equal((await alice.call('POST', '/api/testcases', { name: 'alice-cases', file })).status, 201);
     await alice.call('PUT', '/api/environments', [{ id: 'e1', name: 'QA', endpoints: {}, variables: {} }]);
 
     assert.equal((await alice.call('GET', '/api/projects')).data.length, 1);
     assert.deepEqual((await bob.call('GET', '/api/projects')).data, []);
     assert.equal((await bob.call('GET', `/api/projects/${p.data.id}`)).status, 404);
-    assert.deepEqual((await bob.call('GET', '/api/testcases')).data, []);
-    assert.equal((await bob.call('GET', '/api/testcases/alice-cases')).status, 404);
     assert.deepEqual((await bob.call('GET', '/api/environments')).data, []);
     assert.equal((await bob.call('DELETE', `/api/projects/${p.data.id}`)).status, 204);
     assert.equal((await alice.call('GET', '/api/projects')).data.length, 1, "deleting another user's project id has no effect");
-    // Same file name for another user is a different file.
-    assert.equal((await bob.call('POST', '/api/testcases', { name: 'alice-cases', file })).status, 201);
+    // Test cases are files on the user's computer; validating one needs a service of your own.
+    const content = JSON.stringify({ schemaVersion: 1, name: 'alice-cases', serviceId, serviceName: 'svc', cases: [] });
+    assert.equal((await alice.call('POST', '/api/testcases/validate', { serviceId, content })).status, 200);
+    assert.equal((await bob.call('POST', '/api/testcases/validate', { serviceId, content })).status, 404);
   });
 
   it('lets only administrators act on behalf of another user', async () => {

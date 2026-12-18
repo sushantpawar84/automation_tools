@@ -2,10 +2,12 @@
 import { Card } from '../components/ui.tsx';
 import { ChangePasswordForm, useSession } from '../session.tsx';
 import { useApp } from '../state.tsx';
+import { useConfirmedSignOut } from '../workingSet.ts';
 
 export function AccountPage() {
   const { notify } = useApp();
-  const { user, refresh, signOut } = useSession();
+  const { user, refresh } = useSession();
+  const signOut = useConfirmedSignOut();
   return (
     <>
       <div className="page-head">

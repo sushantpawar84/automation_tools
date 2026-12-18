@@ -52,7 +52,7 @@ function openPlannerNewTask(){
   initDependencyPicker(form);wireDates(form,true);
   form.onsubmit=async function(e){
     e.preventDefault();let tid;
-    const ok=await submitForm(form,true,async()=>{const o=Object.fromEntries(new FormData(form));o.action='new';tid=(await post(o,90000)).taskId});
+    const ok=await submitForm(form,true,async()=>{const o=Object.fromEntries(new FormData(form));o.action='new';o.addToToday=false;tid=(await post(o,90000)).taskId});
     if(!ok)return;
     newDlg.close();await load();
     const allTasks=[...data.today,...data.available,...Object.values(data.plan).flat()];

@@ -31,7 +31,7 @@ async function addSelectedTasks(){
   busy(t('list.adding',{n:selected.length}));
   try{
     hideErr();
-    for(const taskId of selected)await post({taskId,action:'add'},90000);
+    await addToView(selected);
     listDlg.close();
     await load();
   }catch(e){await load();show(e.message)}

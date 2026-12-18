@@ -63,6 +63,11 @@
   </aside>
 
   <main>
+    <div class="dayNav">
+      <button class="btn grey" type="button" id="dayPrev" onclick="stepDay(-1)" data-i18n-title="planner.prevDay">&lt;</button>
+      <b id="dayLabel"></b>
+      <button class="btn grey" type="button" id="dayNext" onclick="stepDay(1)" data-i18n-title="planner.nextDay">&gt;</button>
+    </div>
     <div id="err" class="error" role="alert"></div>
     <div id="busy" class="toast"></div>
     <div class="bar">

@@ -17,7 +17,7 @@ interface UserDraft {
 const EMPTY: UserDraft = { username: '', displayName: '', role: 'user', password: '' };
 
 export function AdminPage() {
-  const { notify, confirm, prompt, working } = useApp();
+  const { notify, confirm, prompt } = useApp();
   const { user: me, isAdmin, actAs } = useSession();
   const uid = useId();
   const [users, setUsers] = useState<UserSummary[]>();
@@ -70,7 +70,7 @@ export function AdminPage() {
     const ok = await confirm(
       'Delete user?',
       <p>
-        <strong>{u.username}</strong> and all their data ({u.projects} projects, {u.testCaseFiles} test-case files, {u.workflows} workflows, {u.runs} runs, environments and code settings) will be deleted permanently.
+        <strong>{u.username}</strong> and all their data ({u.projects} projects, {u.runs} runs, environments and code settings) will be deleted permanently.
       </p>,
       'Delete user',
       true,
@@ -87,7 +87,7 @@ export function AdminPage() {
   };
 
   const openAs = async (ownerId: string, page = 'projects') => {
-    if (working.dirty && !(await confirm('Discard unsaved changes?', 'You have unsaved test-case changes. They are lost if you switch user.', 'Discard changes', true))) return;
+    // Each user's Studio Library is kept separately for the session, so switching user loses no test cases.
     window.location.hash = `/${page}`;
     await actAs(ownerId === me.id ? undefined : ownerId);
   };
@@ -172,7 +172,7 @@ export function AdminPage() {
                     <td>{u.displayName}</td>
                     <td>{u.role === 'admin' ? 'Administrator' : 'User'}</td>
                     <td className="muted owns">
-                      {u.projects} project(s) · {u.testCaseFiles} test-case file(s) · {u.workflows} workflow(s) · {u.runs} run(s)
+                      {u.projects} project(s) · {u.runs} run(s)
                     </td>
                     <td className="actions-cell">
                       <span className="row-actions">

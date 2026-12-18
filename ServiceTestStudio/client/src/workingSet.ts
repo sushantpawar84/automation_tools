@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import type { Operation, Service, TestCase } from '../../shared/types.ts';
 import { newId } from './api.ts';
+import { useSession } from './session.tsx';
 import { useApp } from './state.tsx';
 
 export function newCaseFor(service: Service, op: Operation | undefined, requestIndex = 0): TestCase {
@@ -26,38 +27,42 @@ export function newCaseFor(service: Service, op: Operation | undefined, requestI
   };
 }
 
-/** Actions that keep the single open working set consistent, asking before unsaved work is discarded. */
+/** Actions on the open working set; the cases of other services stay in the Studio Library, so nothing is discarded. */
 export function useWorkingSetActions() {
-  const { working, setWorking, choose } = useApp();
+  const { setWorking, selectService } = useApp();
 
   const switchService = async (serviceId: string): Promise<boolean> => {
-    if (working.serviceId === serviceId) return true;
-    if (working.dirty) {
-      const answer = await choose(
-        'Discard unsaved changes?',
-        'The open test cases belong to another service and have unsaved changes. Save them first on the Test cases page, or discard them to continue.',
-        [
-          { value: 'cancel', label: 'Keep editing', variant: 'secondary' },
-          { value: 'discard', label: 'Discard changes', variant: 'danger' },
-        ],
-      );
-      if (answer !== 'discard') return false;
-    }
-    setWorking({ serviceId, cases: [], dirty: false });
+    selectService(serviceId);
     return true;
   };
 
   /** Appends cases, assigning new ids where they collide and remapping dependencies accordingly. */
   const addCases = async (serviceId: string, cases: TestCase[]): Promise<boolean> => {
-    if (!(await switchService(serviceId))) return false;
-    setWorking((w) => {
-      const same = w.serviceId === serviceId;
-      return { serviceId, fileName: same ? w.fileName : undefined, revision: same ? w.revision : undefined, handle: same ? w.handle : undefined, cases: mergeCases(same ? w.cases : [], cases), dirty: true };
-    });
+    selectService(serviceId);
+    setWorking((w) => ({ ...w, serviceId, cases: mergeCases(w.cases, cases), baseline: w.baseline ?? [], dirty: true }));
     return true;
   };
 
   return { switchService, addCases };
+}
+
+/** Signs out after warning that the Studio Library (and any unsaved changes in it) is cleared. */
+export function useConfirmedSignOut() {
+  const { library, unsavedCount, confirm } = useApp();
+  const { signOut } = useSession();
+  return async () => {
+    const items = library.items.length;
+    if (unsavedCount > 0 || items > 0) {
+      const ok = await confirm(
+        'Sign out and clear the Studio Library?',
+        `Signing out clears the Studio Library (${items} saved test-case set(s))${unsavedCount > 0 ? ` and the unsaved test-case changes of ${unsavedCount} service(s)` : ''}. Save the test cases to a file first to keep them.`,
+        'Sign out',
+        true,
+      );
+      if (!ok) return;
+    }
+    await signOut();
+  };
 }
 
 export function mergeCases(existing: TestCase[], incoming: TestCase[]): TestCase[] {

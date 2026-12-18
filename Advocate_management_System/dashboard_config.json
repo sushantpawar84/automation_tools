@@ -1,0 +1,13 @@
+{
+  "workbookPath": "C:\\Users\\f7tl9mb\\Downloads\\ACMS.xlsx",
+  "taskSheet": "Task Tracker",
+  "headerRow": 1,
+  "columns": {
+    "Task / Outcome": "Task",
+    "Status": "Status",
+    "Task ID": "Task Id",
+    "Start Date": "Start Date",
+    "Last Updated": "Last Update",
+    "Closure Evidence / Notes": "Comments/Notes"
+  }
+}

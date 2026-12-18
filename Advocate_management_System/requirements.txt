@@ -1,0 +1,5 @@
+openpyxl>=3.1
+# Windows only: lets ACMS work on a workbook while it is open in desktop Excel.
+pywin32>=306; sys_platform == "win32"
+# Text of typed PDF documents for the AI assistant and document search (scanned PDFs and images use OCR).
+pypdf>=4.0
