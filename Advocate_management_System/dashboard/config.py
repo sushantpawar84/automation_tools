@@ -11,6 +11,8 @@ def runtime_paths(source_dir=None,bundled_dir=None,frozen=None,environ=None):
     bundled_dir=os.path.abspath(bundled_dir or getattr(sys,'_MEIPASS',source_dir))
     resource_dir=bundled_dir if frozen else source_dir
     default_data=os.path.join(environ.get('LOCALAPPDATA') or os.path.expanduser('~'),'ACMS') if frozen else source_dir
+    if frozen and sys.platform == 'darwin':
+        default_data=os.path.join(os.path.expanduser('~'),'Library','Application Support','ACMS')
     data_dir=os.path.abspath(environ.get('TODAY_DASHBOARD_DATA_DIR') or default_data)
     return {'app_dir':source_dir,'resource_dir':resource_dir,'base':data_dir if frozen else source_dir,
             'static_dir':os.path.join(resource_dir,'static'),'data_dir':data_dir}

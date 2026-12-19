@@ -1,10 +1,23 @@
-"""Write notices for the Python runtime and third-party packages shipped in ACMS.exe."""
+"""Write notices for the Python runtime and third-party packages shipped in ACMS."""
 from importlib.metadata import distribution
 from pathlib import Path, PurePosixPath
 import sys
+import sysconfig
 
 
-PACKAGES = ('openpyxl', 'et_xmlfile', 'pypdf', 'pywin32', 'PyInstaller')
+PACKAGES = ('openpyxl', 'et_xmlfile', 'pypdf', 'PyInstaller') + (('pywin32',) if sys.platform == 'win32' else ())
+
+
+def python_license():
+    candidates = [
+        Path(sys.base_prefix) / 'LICENSE.txt',
+        Path(sysconfig.get_path('stdlib')) / 'LICENSE.txt',
+        Path(sys.base_prefix) / 'Resources' / 'English.lproj' / 'License.rtf',
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path.read_text(encoding='utf-8', errors='replace')
+    raise RuntimeError(f'Python runtime license was not found in: {candidates}')
 
 
 def license_files(package):
@@ -26,8 +39,8 @@ def license_files(package):
 
 def main(output):
     sections = [
-        f'ACMS Windows runtime notices\nPython {sys.version.split()[0]} runtime license\n\n'
-        + (Path(sys.base_prefix) / 'LICENSE.txt').read_text(encoding='utf-8', errors='replace')
+        f'ACMS {sys.platform} runtime notices\nPython {sys.version.split()[0]} runtime license\n\n'
+        + python_license()
     ]
     for package in PACKAGES:
         dist, notices = license_files(package)

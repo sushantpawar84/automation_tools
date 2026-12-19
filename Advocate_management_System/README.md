@@ -56,16 +56,21 @@ and synchronized subtitles. It covers every module using fictional demonstration
 - If the configured workbook moves or disappears, the same landing-page setup shows its old path.
   Locate the existing workbook or create a separate empty one; neither action deletes old workbooks.
 - In **Documents**, enter a folder/path and choose **Browse** to pick a file from that location.
-  The picker is also available in the compiled Windows application without installing Python.
+  The picker uses native dialogs in compiled Windows and macOS applications without installing Python.
 - Opening a document checks its path. If it is missing, choose **Locate document**, select the moved/renamed
   file, and save. Its path and displayed filename change without creating a duplicate record or changing its
   ID, case/client links or version. Filename-derived titles follow the rename; custom titles remain unchanged.
   Preview/download recheck availability. A deleted file must first be restored from your own backup.
 
 ## Shipping the application
-Distribute the **compiled Windows release ZIP**, not this development folder. Recipients extract it and start
-`ACMS.exe`; Python and development tools are not required. See [Release builds](docs/development/RELEASE.md)
-for the build command, included resources, validation and platform limits.
+Distribute the **native release ZIP**, not this development folder. Windows recipients extract it and start
+`ACMS.exe`; Mac recipients use the matching Apple Silicon or Intel ZIP, copy `ACMS.app` to Applications,
+and open it. Python and development tools are not required on recipients' computers.
+Mac packages target **macOS 15 or newer** and must be built on a Mac; a Windows EXE cannot run on macOS.
+The [ACMS native releases workflow](../.github/workflows/acms-release.yml) builds and smoke-tests Windows,
+Apple Silicon and Intel packages on GitHub's native runners after you upload the source.
+See [Release builds](docs/development/RELEASE.md) for running that workflow, downloading the artifacts,
+macOS first-open approval, included resources and platform limits.
 Each build reserves a new version, shown in the header, executable properties and ZIP filename. By default
 the patch number increments; a higher `major.minor.patch` may be supplied explicitly. New profiles start
 empty, but upgrading never wipes an existing user's workbook or local settings.

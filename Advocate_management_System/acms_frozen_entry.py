@@ -1,5 +1,5 @@
 # ACMS - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE)
-"""PyInstaller entry point for the compiled-only Windows release."""
+"""PyInstaller entry point for the compiled-only Windows and macOS releases."""
 import os
 import sys
 
@@ -34,8 +34,10 @@ def release_smoke():
     writer.add_blank_page(width=72, height=72)
     with open(SMOKE_PDF, 'wb') as stream:
         writer.write(stream)
-    if documents.pdf_text(SMOKE_PDF) is None or not documents.WINDOWS_OCR.strip():
-        raise RuntimeError('PDF or Windows OCR support is missing from the frozen application')
+    if documents.pdf_text(SMOKE_PDF) is None:
+        raise RuntimeError('PDF support is missing from the frozen application')
+    if sys.platform == 'win32' and not documents.WINDOWS_OCR.strip():
+        raise RuntimeError('Windows OCR support is missing from the frozen application')
     print('ACMS_RELEASE_SMOKE_PREPARED', flush=True)
 
 

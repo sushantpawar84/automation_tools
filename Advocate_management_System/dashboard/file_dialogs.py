@@ -2,11 +2,12 @@
 # Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE in the repository root).
 """Native open/save file dialogs (run in a separate process because Tk is not thread-safe).
 
-Uses Tk when it is installed; on Windows without Tk (e.g. the no-admin embeddable Python) it uses the Windows dialogs."""
+Uses native AppleScript dialogs on macOS, Windows dialogs in frozen Windows builds, and Tk otherwise."""
 import importlib.util, os, subprocess, sys, threading
 from .i18n import tr
 
 def use_tk():
+    if sys.platform == 'darwin':return False
     return os.name != 'nt' or (not getattr(sys,'frozen',False) and importlib.util.find_spec('tkinter') is not None)
 
 USE_TK = use_tk()
@@ -50,7 +51,31 @@ from . import config
 
 PICKER_LOCK=threading.Lock()
 
+MAC_DIALOG = r'''
+on run argv
+    try
+        activate
+        if item 1 of argv is "save" then
+            set chosen to choose file name with prompt "Create ACMS workbook" default name "ACMS.xlsx"
+        else if item 1 of argv is "document" then
+            if (count of argv) > 1 and item 2 of argv is not "" then
+                set chosen to choose file with prompt "Select document" default location (POSIX file (item 2 of argv))
+            else
+                set chosen to choose file with prompt "Select document"
+            end if
+        else
+            set chosen to choose file with prompt "Select Excel workbook" of type {"xlsx", "xlsm"}
+        end if
+        return POSIX path of chosen
+    on error messageText number errorNumber
+        if errorNumber is -128 then return ""
+        error messageText number errorNumber
+    end try
+end run
+'''
+
 def dialog_command(save):
+    if sys.platform == 'darwin':return ['/usr/bin/osascript','-e',MAC_DIALOG,'save' if save else 'open']
     if USE_TK:return [sys.executable,'-c',SAVE_SCRIPT if save else PICKER_SCRIPT]
     return ['powershell','-NoProfile','-STA','-ExecutionPolicy','Bypass','-Command',WINDOWS_SAVE if save else WINDOWS_OPEN]
 
@@ -105,8 +130,12 @@ def choose_document(initial_path=''):
     if config.PICK_DOC is not None:return os.path.abspath(config.PICK_DOC) if config.PICK_DOC else None
     if not PICKER_LOCK.acquire(blocking=False):raise RuntimeError(tr('server.dialog.alreadyOpen'))
     try:
-        cmd=[sys.executable,'-c',DOC_PICKER_SCRIPT] if USE_TK else ['powershell','-NoProfile','-STA','-ExecutionPolicy','Bypass','-Command',WINDOWS_DOC]
-        env=dict(os.environ,ACMS_PICKER_INITIAL_DIR=document_directory(initial_path))
+        directory=document_directory(initial_path)
+        if sys.platform == 'darwin':
+            cmd=['/usr/bin/osascript','-e',MAC_DIALOG,'document',directory]
+        else:
+            cmd=[sys.executable,'-c',DOC_PICKER_SCRIPT] if USE_TK else ['powershell','-NoProfile','-STA','-ExecutionPolicy','Bypass','-Command',WINDOWS_DOC]
+        env=dict(os.environ,ACMS_PICKER_INITIAL_DIR=directory)
         res=subprocess.run(cmd,capture_output=True,text=True,encoding='utf-8',env=env)
     finally:PICKER_LOCK.release()
     if res.returncode!=0:raise RuntimeError(tr('server.dialog.openFailed',detail=res.stderr.strip() or tr('server.dialog.unknownError')))
