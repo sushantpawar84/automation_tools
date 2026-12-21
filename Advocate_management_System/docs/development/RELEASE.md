@@ -137,3 +137,7 @@ PyInstaller bundles Python bytecode and the interpreter; it does not compile Pyt
 code or provide cryptographic protection. A determined recipient can extract or decompile bytecode, inspect
 embedded browser assets, or reverse engineer behavior. Never include secrets or private data in a release.
 Review bundled dependency licenses before redistributing.
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

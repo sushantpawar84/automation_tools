@@ -382,3 +382,7 @@ Enjoy your enhanced Work Dashboard!
 ---
 
 © 2026 Work Dashboard - All Rights Reserved
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

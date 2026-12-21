@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """ACMS training lessons shared by the narrated video, slides and transcript."""
 
 

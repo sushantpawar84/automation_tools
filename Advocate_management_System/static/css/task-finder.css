@@ -1,3 +1,5 @@
+/* ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar */
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ACMS task finder dialog */
 .credit{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
 .footerIdentity{font-size:12px;line-height:1.6}

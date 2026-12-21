@@ -448,3 +448,7 @@ When modifying the application:
 The desired next implementation should behave as follows:
 
 **Launch app -> Select workbook if needed -> Select task worksheet -> Confirm -> Show loader -> Analyze sheet and load tasks -> Hide loader -> Display five recommended open tasks -> Add Existing Task exposes all other open tasks -> User manages today's work -> Changes are persisted back into that same Excel workbook.**
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

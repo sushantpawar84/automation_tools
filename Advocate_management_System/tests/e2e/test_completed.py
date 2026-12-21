@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Completed / Closed / Cancelled tasks dialog."""
 import pytest
 from playwright.sync_api import expect

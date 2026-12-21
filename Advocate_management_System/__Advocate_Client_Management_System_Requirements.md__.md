@@ -245,3 +245,7 @@ Firm (1) -> (many) Users [multi-firm deployment]
 ---
 
 *This document is a feature-level requirements baseline, not a final legal compliance opinion or implementation specification. Detailed user stories, acceptance criteria, data schema, UI wireframes, and nonfunctional targets should be finalized after the open product decisions are resolved.*
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Reserve a new semantic version for each build attempt; never silently reuse a release."""
 import argparse
 from pathlib import Path

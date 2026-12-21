@@ -313,3 +313,7 @@ Your Work Dashboard has been completely modernized and is ready for production u
 - GitHub renders this file beautifully
 
 Enjoy! 🎉
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

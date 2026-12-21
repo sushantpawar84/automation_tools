@@ -281,4 +281,6 @@ CSS Classes:           PASS ✓
 **Issue**: Dependencies not saving
 - **Solution**: Check Excel file is not read-only and has Dependencies column
 
+---
 
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

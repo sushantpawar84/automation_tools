@@ -97,3 +97,7 @@ encryption: executable bytecode and browser-delivered assets can still be inspec
 | `scripts/` | Startup window, prerequisite check, desktop-shortcut, E2E runner and tutorial-video scripts |
 | `assets/` | App icons |
 | `docs/` | [Documentation](docs/README.md): user guide, architecture, release notes |
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

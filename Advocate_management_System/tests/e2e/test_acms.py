@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """ACMS modules: module switcher, clients / Client 360, cases + timeline, hearings + post-hearing workflow, documents
 (link, preview, text, templates), fees, communications approval, calendar / reminders, portal, reports, AI assistant,
 administration, roles / sign-in and the local-only API guard. Everything is stored in the test workbook."""

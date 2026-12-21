@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Verify that slide boundaries, narration and subtitle clocks cannot drift apart."""
 import importlib.util
 from pathlib import Path

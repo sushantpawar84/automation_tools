@@ -68,3 +68,7 @@ Set `E2E_KEEP=1` to keep the temporary folder (with `server.log`) for debugging.
 2. Mark the main happy path `@pytest.mark.sanity`; edge cases stay unmarked (Full only).
 3. Add stable hooks (`id`, `data-*`) to new markup rather than relying on text, so tests work in every language.
 4. Run the **Full** suite.
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Workbook setup: Column settings dialog, Select Excel file, Create new Excel (file dialogs are answered by the test hooks)."""
 import pytest
 from playwright.sync_api import expect

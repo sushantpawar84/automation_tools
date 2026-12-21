@@ -23,4 +23,5 @@ input,select,textarea{width:100%;padding:9px;border:1px solid #b9c4d0;border-rad
 .loaderMask{display:none;position:fixed;inset:0;background:#0a234dcc;z-index:9999;align-items:center;justify-content:center;flex-direction:column;color:#fff;font-size:16px}
 .spinner{width:54px;height:54px;border:6px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
 @keyframes spin{to{transform:rotate(360deg)}}
+body::after{content:"\00A9  Sushant Singh Pawar";position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-28deg);font:700 clamp(32px,7vw,96px)/1 Segoe UI,Arial;color:#17365d;opacity:.045;white-space:nowrap;pointer-events:none;user-select:none;z-index:2147483647}
 .invalid{border-color:var(--red)!important;box-shadow:0 0 0 2px #c0392b33}

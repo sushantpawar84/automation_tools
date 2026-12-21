@@ -1,0 +1,88 @@
+name: ACMS native releases
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acms-native-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.reserve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Reserve a new version across all three platforms
+        id: reserve
+        working-directory: Advocate_management_System
+        shell: bash
+        run: |
+          version="$(python -m scripts.release_version --include-git-tags)"
+          git tag "acms-v${version}"
+          git push origin "refs/tags/acms-v${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            architecture: x64
+            machine: AMD64
+            target: windows
+          - runner: macos-15
+            architecture: arm64
+            machine: arm64
+            target: macos_arm64
+          - runner: macos-15-intel
+            architecture: x64
+            machine: x86_64
+            target: macos_x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Advocate_management_System
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.architecture }}
+      - name: Install build and test dependencies
+        run: python -m pip install -r requirements-build.txt pytest
+      - name: Check packaging and native-dialog routing
+        run: python -m pytest tests/test_release_package.py -q
+      - name: Build and verify the extracted native package
+        env:
+          ACMS_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          ACMS_EXPECTED_ARCH: ${{ matrix.machine }}
+        shell: pwsh
+        run: |
+          python -m scripts.build_release --version $env:ACMS_RELEASE_VERSION --expected-arch $env:ACMS_EXPECTED_ARCH
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload verified binary and checksum only
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACMS_${{ needs.version.outputs.version }}_${{ matrix.target }}
+          path: |
+            Advocate_management_System/dist/ACMS_${{ needs.version.outputs.version }}_${{ matrix.target }}.zip
+            Advocate_management_System/dist/ACMS_${{ needs.version.outputs.version }}_${{ matrix.target }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 30

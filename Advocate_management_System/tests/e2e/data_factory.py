@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Builds the deterministic test workbooks used by the E2E suite.
 
 "Today" for the whole suite is TODAY (a Wednesday). Dates below are chosen relative to it so the reports and the

@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """'Add existing task(s)' dialog: single add, multi-select add, search, select all, clear."""
 import pytest
 from playwright.sync_api import expect

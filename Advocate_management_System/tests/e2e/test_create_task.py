@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Create task dialog: validation inside the popup, saving to Excel, dependencies, server-side checks, rollback."""
 import json, re
 import pytest

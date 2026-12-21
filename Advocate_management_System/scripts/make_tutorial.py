@@ -528,6 +528,8 @@ def documentation(chapters):
     for entry in LESSONS:
         lines += [f"### {entry['title']}", "", *[f"{i}. {s}" for i, s in enumerate(entry["steps"], 1)],
                   "", entry["narration"], ""]
+    lines += ["---", "", "© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · "
+              "Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).", ""]
     (OUT / "README.md").write_text("\n".join(lines), encoding="utf-8")
 
 

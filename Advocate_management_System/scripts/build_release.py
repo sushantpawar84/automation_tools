@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Build and smoke-test a source-free native Windows or macOS release."""
 import argparse
 from contextlib import contextmanager

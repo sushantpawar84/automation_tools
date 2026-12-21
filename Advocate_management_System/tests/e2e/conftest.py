@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """E2E test fixtures: an isolated dashboard server, a fresh workbook per test and a Chrome page.
 
 Isolation (nothing touches your real tracker or desktop Excel):

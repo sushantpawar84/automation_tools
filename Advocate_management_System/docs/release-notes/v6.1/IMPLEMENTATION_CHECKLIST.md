@@ -272,3 +272,7 @@ All 8 requirements implemented and tested:
 **Implementation Time**: Complete
 **Quality Assurance**: Passed
 **Security Review**: Passed
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

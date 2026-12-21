@@ -280,3 +280,7 @@ If you encounter any issues:
 **Release Date**: December 4, 2026
 **Quality**: Production-ready
 **Testing**: Passed all checks
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

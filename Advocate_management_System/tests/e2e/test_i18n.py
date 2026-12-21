@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Multilingual support: catalogs complete and consistent, every key used in code exists, UI and server messages translate."""
 import json, re
 import pytest

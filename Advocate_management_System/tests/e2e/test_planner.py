@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Week planner: day strip, planning tasks for a day, removing, editing and creating tasks from the planner."""
 import json
 from datetime import date

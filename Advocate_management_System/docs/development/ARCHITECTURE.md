@@ -133,3 +133,7 @@ to English. Task data from Excel, the ACMS brand and tagline, and the copyright 
 - `TODAY_DASHBOARD_DATA_DIR` (optional environment variable) - folder for `dashboard_config.json` and
   `today_state.json`; defaults to the app folder.
 - Test-only switches (`_PORT`, `_NO_BROWSER`, `_NO_EXCEL`, `_TODAY`, `_PICK_FILE`, `_SAVE_PATH`, `_PICK_DOC`) are described in TESTING.md.
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

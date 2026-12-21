@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Startup launchers: Windows (Start_ACMS.bat -> scripts/start_acms.ps1) and macOS / Linux
 (start_acms.sh, run here as Linux; on Windows through Git Bash), plus the no-Tk file dialogs."""
 import json, os, shutil, socket, subprocess, sys

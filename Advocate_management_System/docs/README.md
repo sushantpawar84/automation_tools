@@ -14,3 +14,7 @@
 
 ## Release notes
 - [v6.1](release-notes/v6.1/INDEX.md) - edit tasks, dependencies, multi-add, completed tasks, reports
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

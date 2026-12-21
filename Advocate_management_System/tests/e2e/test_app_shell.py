@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Page shell: loading, sidebar, footer, refresh, missing workbook, security of the web server and HTML escaping."""
 import urllib.error, urllib.request
 import pytest

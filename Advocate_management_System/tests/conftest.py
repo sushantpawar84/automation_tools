@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Command-line options for the test suites (must live at the tests root so pytest sees them at start-up)."""
 import os
 

@@ -249,3 +249,7 @@ New workbooks created with "Create new Excel" will now include:
 
 **Last Updated**: 2026-12-04
 **Version**: V6.1.0
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

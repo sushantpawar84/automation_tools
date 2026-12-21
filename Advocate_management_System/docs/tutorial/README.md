@@ -520,3 +520,7 @@ Practice in a disposable workbook before introducing live data. Create a fiction
 3. Use ACMS to organize work, never to replace advocate judgment.
 
 At the end of the day, reconcile hearing outcomes and next dates, assign outstanding work, record payments and check unresolved document requests. Review newly shared documents and approved updates, then make sure backups are current. Before operational deployment, separately assess authentication, encryption, recovery, confidentiality and compliance requirements; this local implementation does not supply every control in a hosted legal-practice platform. ACMS is a tool for organizing information and reviewed workflows. Professional judgment, authoritative court records and advocate verification remain essential. This completes the detailed ACMS training course.
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

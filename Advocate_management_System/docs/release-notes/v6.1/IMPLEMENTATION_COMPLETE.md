@@ -175,3 +175,7 @@ The Work Dashboard V6 is now fully operational with all three issues resolved an
 **All Tests**: PASSED ✓
 
 Enjoy enhanced task management with dependencies and quick editing!
+
+---
+
+© 2026 Sushant Singh Pawar · ACMS - Advocate Client Management System · Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).

@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Reports: status and priority distribution (incl. closed tasks), owner workload + owner popup, due-date analysis."""
 import json
 import pytest

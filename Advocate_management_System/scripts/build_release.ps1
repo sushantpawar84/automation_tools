@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 # Compatibility entry point; the same native builder is used by Windows and macOS.
 param([string]$Version)
 

@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Dependency picker component (shared by Create and Edit): open, search, select, badges, close behaviour."""
 import pytest
 from playwright.sync_api import expect

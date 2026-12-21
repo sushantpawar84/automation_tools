@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 # ACMS - Startup checklist window
 # Checks every requirement (tick = passed, cross = failed) and starts the server only when all pass.
 # When Python is missing, "Install Python" downloads the official installer from python.org (signature verified) and

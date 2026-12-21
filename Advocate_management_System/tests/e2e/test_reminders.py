@@ -1,3 +1,5 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 """Reminder settings: enable, update, disable, validation inside the dialog, and reminders firing at the right moments.
 Browser notifications are replaced by a recorder so the tests can see what would be shown."""
 import json

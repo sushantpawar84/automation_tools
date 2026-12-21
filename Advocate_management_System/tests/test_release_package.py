@@ -1,7 +1,11 @@
+# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
 from dashboard import config
 from scripts.release_version import next_version, reserve_version
 from scripts.build_release import MAC_FILES, NOTICES, build_lock, validate_archive
 from types import SimpleNamespace
+from pathlib import Path
+import subprocess
 import zipfile
 import pytest
 
@@ -157,3 +161,21 @@ def test_build_lock_cannot_be_shared_and_is_released_after_failure(tmp_path):
                     pytest.fail('A second build obtained the lock')
             raise ValueError('failed build')
     assert not (tmp_path / 'build-release.lock').exists()
+
+SIGNED_SUFFIXES = {'.py', '.spec', '.js', '.css', '.html', '.svg', '.ps1', '.sh', '.command', '.bat', '.ini'}
+
+
+def test_every_source_file_carries_the_author_and_apache_license_signature():
+    app = Path(__file__).resolve().parents[1]
+    tracked = subprocess.run(['git', 'ls-files'], cwd=app, capture_output=True, text=True)
+    if tracked.returncode:
+        pytest.skip('not a git checkout')
+    unsigned = []
+    for rel in tracked.stdout.splitlines():
+        path = app / rel
+        if rel.startswith(('Python/', 'runtime/', 'build/')) or path.suffix not in SIGNED_SUFFIXES or not path.exists():
+            continue
+        head = ''.join(path.read_text(encoding='utf-8-sig').splitlines(keepends=True)[:12])
+        if 'Sushant Singh Pawar' not in head or not ('Apache' in head or 'SPDX' in head):
+            unsigned.append(rel)
+    assert not unsigned

@@ -1,4 +1,6 @@
-﻿"""Day arrows on the dashboard: < > switch the dashboard between today and the planned days of the week."""
+﻿# ACMS - Advocate Client Management System - Copyright 2026 Sushant Singh Pawar
+# SPDX-License-Identifier: Apache-2.0
+"""Day arrows on the dashboard: < > switch the dashboard between today and the planned days of the week."""
 import json
 from datetime import date
 import pytest
