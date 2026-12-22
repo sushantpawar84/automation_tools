@@ -44,8 +44,9 @@ export function TestCasesPage() {
       const r = await api.post<{ cases: TestCase[]; issues: string[] }>('/api/testcases/validate', { serviceId: target.id, content: picked.text });
       if (library.sets[target.id]?.dirty && !(await confirm('Discard unsaved changes?', `“${target.name}” has unsaved test-case changes. Opening “${picked.name}” replaces them.`, 'Discard and open', true))) return;
       const name = displayName(picked.name);
-      setWorking({ serviceId: target.id, fileName: name, handle: picked.handle, cases: r.cases, baseline: r.cases, dirty: false });
-      saveToLibrary({ name, serviceId: target.id, cases: r.cases });
+      const cases = app.numberCases(r.cases);
+      setWorking({ serviceId: target.id, fileName: name, handle: picked.handle, cases, baseline: cases, dirty: false });
+      saveToLibrary({ name, serviceId: target.id, cases });
       setSelectedId(undefined);
       if (r.issues.length) notify('warning', `Opened “${picked.name}” with ${r.issues.length} issue(s): ${r.issues.join(' ')}`);
       else notify('info', `Opened “${picked.name}” (${r.cases.length} test cases); also saved in the Studio Library.`);
@@ -179,7 +180,7 @@ export function TestCasesPage() {
   };
 
   const duplicate = (tc: TestCase) => {
-    const copy = { ...structuredClone(tc), id: newId(), name: `${tc.name} (copy)`, status: 'draft' as const };
+    const copy = { ...structuredClone(tc), id: newId(), testCaseId: undefined, name: `${tc.name} (copy)`, status: 'draft' as const };
     updateCases((cs) => {
       const i = cs.findIndex((c) => c.id === tc.id);
       return [...cs.slice(0, i + 1), copy, ...cs.slice(i + 1)];
@@ -207,7 +208,7 @@ export function TestCasesPage() {
   /** Imported cases are appended to the open cases, which are then saved in the Studio Library by default. */
   const importCases = (cases: TestCase[]) => {
     if (!service) return;
-    const merged = mergeCases(working.cases, cases);
+    const merged = app.numberCases(mergeCases(working.cases, cases));
     setWorking((w) => ({ ...w, cases: merged, dirty: true }));
     saveToLibrary({ name: defaultLibraryName(), serviceId: service.id, cases: merged });
     setImportOpen(false);
@@ -393,6 +394,7 @@ export function TestCasesPage() {
                       <button type="button" className="case-name" onClick={() => setSelectedId(c.id)} aria-current={c.id === selectedId ? 'true' : undefined}>
                         <span>{c.name || '(unnamed)'}</span>
                         <small>
+                          {c.testCaseId && <code className="tc-id" title="Test-case id">{c.testCaseId}</code>}
                           {c.status === 'ready' ? <Badge tone="good">Ready</Badge> : <Badge tone="warn">Draft</Badge>}
                           {conf && <Badge tone={conf === 'high' ? 'good' : conf === 'medium' ? 'info' : 'bad'}>{conf} confidence</Badge>}
                           {!c.enabled && <Badge tone="neutral">Disabled</Badge>}

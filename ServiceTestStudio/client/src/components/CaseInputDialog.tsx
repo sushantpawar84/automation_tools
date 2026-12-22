@@ -3,19 +3,22 @@ import { useEffect, useRef, useState } from 'react';
 import type { PendingInput } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 import { useApp } from '../state.tsx';
+import { Badge } from './ui.tsx';
 
 interface Props {
   runId: string;
   input: PendingInput;
+  /** Shown in the title, e.g. the workflow id and name. */
+  context?: string;
   /** Called once the answer was accepted by the server. */
   onAnswered: () => void;
 }
 
-/** Shown while a run waits for the data of a case set to "Enter at run time"; the run continues once the user answers. */
-export function CaseInputDialog({ runId, input, onAnswered }: Props) {
+/** Shown while a run waits for the ${variables} of a case set to "Run time"; the run continues once the user answers. */
+export function CaseInputDialog({ runId, input, context, onAnswered }: Props) {
   const { notify } = useApp();
   const ref = useRef<HTMLDialogElement>(null);
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(input.fields.map((f) => [f.path, f.value])));
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(input.variables.map((v) => [v.name, v.value])));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -27,7 +30,7 @@ export function CaseInputDialog({ runId, input, onAnswered }: Props) {
   const answer = async (skip: boolean) => {
     setBusy(true);
     try {
-      await api.post(`/api/runs/${runId}/input`, skip ? { skip: true } : { values });
+      await api.post(`/api/runs/${encodeURIComponent(runId)}/input`, skip ? { skip: true } : { values });
       onAnswered();
     } catch (e) {
       notify('error', (e as Error).message);
@@ -40,22 +43,22 @@ export function CaseInputDialog({ runId, input, onAnswered }: Props) {
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); void answer(false); }}>
         <h2 id="caseinput-title">Enter data for this test case</h2>
         <p className="dialog-body">
-          The run is waiting for <strong>{input.caseName}</strong> (case {input.caseIndex + 1}). Enter the request data and send it, or skip the case. Nothing is sent until you answer.
+          {context && <><strong>{context}</strong> · </>}The run is waiting for {input.testCaseId && <code className="tc-id">{input.testCaseId}</code>} <strong>{input.caseName}</strong>, which is set to
+          <strong> Run time</strong>. Enter the values of its variables and send the request, or skip the case. Values shown come from the environment; nothing is sent until you answer.
         </p>
-        {input.fields.length === 0 ? (
-          <p className="muted">The request has no fields to fill in; it is sent as it is.</p>
-        ) : (
-          <ul className="runvars" aria-label="Request fields">
-            {input.fields.map((f) => (
-              <li key={f.path} className="runvar">
-                <label htmlFor={`ci-${f.path}`} className="runvar-name"><code>{f.path}</code></label>
-                <div className="runvar-input">
-                  <input id={`ci-${f.path}`} aria-label={`Value for ${f.path}`} autoComplete="off" value={values[f.path] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [f.path]: e.target.value }))} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="runvars" aria-label="Variables">
+          {input.variables.map((v) => (
+            <li key={v.name} className="runvar">
+              <div className="runvar-head">
+                <label htmlFor={`ci-${v.name}`} className="runvar-name"><code>{`\${${v.name}}`}</code></label>
+                {v.sensitive && <Badge tone="warn">sensitive</Badge>}
+              </div>
+              <div className="runvar-input">
+                <input id={`ci-${v.name}`} aria-label={`Value for ${v.name}`} type={v.sensitive ? 'password' : 'text'} autoComplete="off" value={values[v.name] ?? ''} onChange={(e) => setValues((x) => ({ ...x, [v.name]: e.target.value }))} />
+              </div>
+            </li>
+          ))}
+        </ul>
         <div className="actions">
           <button type="button" className="btn secondary" disabled={busy} onClick={() => void answer(true)}>Skip this case</button>
           <button type="submit" className="btn primary" disabled={busy}>Send request</button>

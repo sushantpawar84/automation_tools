@@ -1,10 +1,10 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Project, Run, RunListItem, TestCase, TestCaseFile, TestDataFile, Workflow } from '../../shared/types.ts';
+import type { Project, Run, RunListItem, Schedule, TestCase, TestCaseFile, Workflow } from '../../shared/types.ts';
 import { installFilePickers, queueOpen, savedFile, saveNextAs } from './files.ts';
 import { E2E_ADMIN_PASSWORD } from './global-setup.ts';
 
@@ -38,7 +38,31 @@ async function sampleProject(request: APIRequestContext) {
   return { p, soap, rest, op };
 }
 
+const SHOTS = process.env.STS_E2E_SCREENSHOTS === '1';
+
+/**
+ * Screenshot of the whole page for the UI screenshot report. The viewport is grown to the page height for the shot,
+ * because a "full page" capture repeats the fixed header and side bar in the middle of long pages.
+ */
+async function shot(page: Page, label: string) {
+  if (!SHOTS || page.isClosed() || page.url() === 'about:blank') return;
+  const size = page.viewportSize() ?? { width: 1280, height: 720 };
+  const height = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)).catch(() => size.height);
+  if (height > size.height) await page.setViewportSize({ width: size.width, height: Math.min(height, 6000) });
+  try {
+    await test.info().attach(label, { body: await page.screenshot(), contentType: 'image/png' });
+  } finally {
+    if (height > size.height) await page.setViewportSize(size);
+  }
+}
+
+test.afterEach(async ({ page }) => shot(page, 'Final screen'));
+
 async function axe(page: Page, label: string) {
+  // Elements fading in (e.g. notifications) are half transparent and would fail the contrast check; endless animations (logo, spinners) are ignored.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))).catch(() => undefined);
+  // Each checked UI state is also a screenshot of the UI report (run_e2e.ps1 -Headed).
+  await shot(page, label);
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   const summary = results.violations.map((v) => `${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
   expect(summary, `Accessibility violations on ${label}`).toEqual([]);
@@ -86,6 +110,46 @@ async function startRunAndWait(page: Page) {
   await passVariables(page);
   await confirmDialog(page, 'Start run');
   await expect(page.locator('.progress-wrap label')).toContainText(/Run (completed|cancelled)/, { timeout: 30_000 });
+}
+
+/** Chooses the test case of a workflow variable by its name (options read "TC001 · name"). */
+async function pickVariableCase(group: Locator, caseName: string) {
+  const select = group.getByLabel('Test case', { exact: true });
+  await select.selectOption({ label: (await select.locator('option', { hasText: caseName }).first().textContent())!.trim() });
+}
+
+/** Picks the QA environment in a select (shown as "QA ★" while it is the default). */
+async function selectQa(select: Locator) {
+  await select.selectOption({ label: (await select.locator('option', { hasText: /^QA( ★)?$/ }).textContent())!.trim() });
+}
+
+/**
+ * On the Run workflow page: runs every workflow of the list now against QA under the name `name` and waits until it has
+ * finished. Pop-ups asking for "Run time" data are sent with their pre-filled values unless `answer` is false.
+ */
+async function runListNow(page: Page, name: string, answer = true) {
+  const list = page.getByRole('list', { name: 'Workflows to run' });
+  const n = await list.getByRole('listitem').count();
+  for (let i = 1; i <= n; i++) await selectQa(page.getByLabel(`Environment of workflow ${i}`));
+  await page.getByLabel('Name of this run (optional)').fill(name);
+  await page.getByRole('button', { name: `▶ Run ${n} workflow(s)` }).click();
+  // A "Run time" pop-up may open right after the confirmation closes.
+  await page.getByRole('dialog').getByRole('button', { name: 'Run now', exact: true }).click();
+  const sched = page.getByRole('listitem', { name: `Schedule ${name}` });
+  const ask = page.getByRole('dialog', { name: 'Enter data for this test case' });
+  const until = Date.now() + 45_000;
+  for (;;) {
+    if ((await sched.count()) && /Completed|Cancelled/.test((await sched.locator('.sch-head').textContent()) ?? '')) break;
+    if (answer && (await ask.isVisible())) await ask.getByRole('button', { name: 'Send request' }).click();
+    if (Date.now() > until) throw new Error(`The run "${name}" did not finish.`);
+    await page.waitForTimeout(200);
+  }
+  return sched;
+}
+
+async function latestRun(request: APIRequestContext): Promise<Run> {
+  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
+  return (await (await request.get(`/api/runs/${runs[0].id}`)).json()) as Run;
 }
 
 function liveOutcome(page: Page, caseName: string) {
@@ -812,6 +876,48 @@ test('starting a run asks for run-time variable values, which can be skipped', a
   expect(previous).not.toContain('tok-123');
 });
 
+test('run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity', async ({ page, request }) => {
+  await go(page, 'testcases');
+  await openCases(page, 'REST flow');
+  await page.getByRole('link', { name: /Run tests/ }).click();
+  await page.getByLabel('Environment').selectOption({ label: 'Service default endpoints' });
+  await page.getByRole('button', { name: /Start run/ }).click();
+  const prompt = page.getByRole('dialog', { name: 'Run-time values' });
+  await expect(prompt.getByLabel('Value for accountId')).toHaveValue('');
+
+  await prompt.getByRole('button', { name: 'Random data for accountId' }).click();
+  const first = await prompt.getByLabel('Value for accountId').inputValue();
+  expect(first).not.toBe('');
+  await expect(prompt).toContainText('Random data — click Random again for a new value, or type over it.');
+  // "Random for all" fills every variable except credentials and sessions, which keep their (empty) value.
+  await prompt.getByRole('button', { name: 'Random for all' }).click();
+  await expect(prompt.getByLabel('Value for accountId')).not.toHaveValue('');
+  await expect(prompt.getByLabel('Value for token')).toHaveValue('');
+  // A sensitive variable can still get random data on its own, and typing over a random value makes it a typed value.
+  await prompt.getByRole('button', { name: 'Random data for token' }).click();
+  await expect(prompt.getByLabel('Value for token')).not.toHaveValue('');
+  await prompt.getByLabel('Value for token').fill('tok-123');
+  await axe(page, 'run-time values with random data');
+  const accountId = await prompt.getByLabel('Value for accountId').inputValue();
+  await prompt.getByRole('button', { name: 'Continue with 2 value(s)' }).click();
+  const start = page.getByRole('dialog', { name: 'Start test run?' });
+  await expect(start).toContainText('Random data for: accountId');
+  await expect(start).toContainText('Run-time values provided for: token');
+  await confirmDialog(page, 'Start run');
+  await expect(page.locator('.progress-wrap label')).toContainText('Run completed', { timeout: 30_000 });
+
+  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
+  const latest = (await (await request.get(`/api/runs/${runs[0].id}`)).json()) as Run;
+  expect([...latest.runtimeVariables!].sort()).toEqual(['accountId', 'token']);
+  expect(latest.results.find((r) => r.name === 'Get account')?.request?.url).toContain(`/${encodeURIComponent(accountId)}`);
+
+  // Random values are not remembered: the next run asks again.
+  await page.getByRole('button', { name: /Start run/ }).click();
+  await expect(prompt.getByLabel('Value for accountId')).toHaveValue('');
+  await expect(prompt.getByLabel('Value for token')).toHaveValue('tok-123');
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+});
+
 test('SoapUI test steps can be imported as draft cases; unsupported steps are listed', async ({ page }) => {
   await go(page, 'testcases');
   await page.getByLabel('Service', { exact: true }).selectOption({ label: SOAP_SERVICE });
@@ -1028,7 +1134,8 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   const v = page.getByRole('group', { name: 'Variable 1' });
   await v.getByLabel('Name').fill('bearer');
   await v.getByLabel('From step').selectOption({ index: 1 });
-  await v.getByLabel('Response of test case').selectOption({ label: 'A Login' });
+  await expect(v.getByLabel('Value from')).toHaveValue('response');
+  await pickVariableCase(v, 'A Login');
   await v.getByLabel('Read from').selectOption('xmlElement');
   await v.getByLabel('XML element').fill('SessionToken');
   await axe(page, 'workflow editor');
@@ -1041,20 +1148,22 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   disk['Login then account'] = saved;
 
   await page.getByRole('button', { name: '▶ Run…' }).click();
-  await expect(page).toHaveURL(/#\/runworkflow$/);
-  await page.getByLabel('Environment').selectOption({ label: 'QA' });
-  const preview = page.getByRole('region', { name: 'Workflow preview' });
+  await expect(page).toHaveURL(/#\/runworkflow\/open$/);
+  const rows = page.getByRole('list', { name: 'Workflows to run' });
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toContainText(saved.id);
+  // Clicking a workflow opens its preview in a pop-up.
+  await rows.getByRole('button', { name: /preview of workflow 1$/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Workflow preview' });
   await expect(preview.getByRole('row')).toHaveCount(3);
   await expect(preview).toContainText('sets session, bearer');
+  await axe(page, 'workflow preview');
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await expect(preview).toBeHidden();
   await axe(page, 'run workflow page');
-  await page.getByRole('button', { name: /Run workflow \(2 case/ }).click();
-  await passVariables(page);
-  await confirmDialog(page, 'Start workflow');
-  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
-  await expect(preview.getByRole('row').nth(1)).toContainText('Passed');
-  await expect(preview.getByRole('row').nth(2)).toContainText('Passed');
-  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
-  const run = (await (await request.get(`/api/runs/${runs[0].id}`)).json()) as Run;
+  const sched = await runListNow(page, 'Chain');
+  await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
+  const run = await latestRun(request);
   expect(run.workflowName).toBe('Login then account');
   expect(run.serviceNames).toHaveLength(2);
   expect(run.results[1].request?.headers.Authorization).toBe('****');
@@ -1062,7 +1171,7 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   // After a reload nothing is kept in the studio; the workflow is opened again from its file.
   await page.reload();
   await go(page, 'runworkflow');
-  await expect(page.locator('main')).toContainText('No workflow is open');
+  await expect(page.locator('main')).toContainText('No workflows in the list');
   await go(page, 'workflows');
   await queueOpen(page, 'Login then account.json', saved);
   await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
@@ -1077,21 +1186,23 @@ test('workflows: chains a SOAP login and a REST call, passing the session token 
   await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: 'This is a test-data file, not a workflow file.' }).first()).toBeVisible();
 });
 
-test('workflows: each case can use random data, data entered at run time, or be skipped; changes can be discarded @sanity', async ({ page, request }) => {
+test('workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
   const file: TestCaseFile = {
     schemaVersion: 1, name: 'Options', serviceId: ids.soap.id, serviceName: ids.soap.name,
     cases: [
-      { ...base, id: 'rand', name: 'Random account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>ACCT000123456</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
-      { ...base, id: 'ask', name: 'Ask for account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+      { ...base, id: 'rand', name: 'Random account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId><acc:Email>${emailId}</acc:Email>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
+      { ...base, id: 'ask', name: 'Ask for account', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${askAcct}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
       { ...base, id: 'skip', name: 'Skipped close', operationId: ids.op(ids.soap, 'CloseAccount'), body: soapEnv('CloseAccount', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
     ],
   };
   await newWorkflow(page, 'Options flow', [[SOAP_SERVICE, 'Options', file]]);
   const step = page.getByRole('listitem', { name: 'Step 1' });
+  // Two ways to get the data: Run time (test data or a pop-up) and Random data.
+  await expect(step.getByLabel('Step 1: request data for Random account').locator('option')).toHaveText(['Run time', 'Random data']);
+  await expect(step.getByLabel('Step 1: request data for Ask for account')).toHaveValue('prompt');
   await step.getByLabel('Step 1: request data for Random account').selectOption('random');
-  await step.getByLabel('Step 1: request data for Ask for account').selectOption('prompt');
   await step.getByLabel('Step 1: skip Skipped close').check();
   await expect(step.getByLabel('Step 1: request data for Skipped close')).toBeVisible();
   await axe(page, 'workflow case options');
@@ -1099,7 +1210,7 @@ test('workflows: each case can use random data, data entered at run time, or be 
   await page.getByRole('button', { name: 'Save workflow' }).click();
   await expect(page.locator('.file-status')).toContainText('Saved');
   const saved = (await savedFile<Workflow>(page, 'Options flow.json'))!;
-  expect(saved.steps[0].options).toEqual({ rand: { data: 'random', skip: false }, ask: { data: 'prompt', skip: false }, skip: { data: 'asIs', skip: true } });
+  expect(saved.steps[0].options).toEqual({ rand: { data: 'random', skip: false }, skip: { data: 'prompt', skip: true } });
 
   // Discard changes returns to the saved workflow.
   await expect(page.getByRole('button', { name: 'Discard changes' })).toBeDisabled();
@@ -1113,96 +1224,187 @@ test('workflows: each case can use random data, data entered at run time, or be 
   await expect(page.locator('.file-status')).toContainText('Saved');
 
   await page.getByRole('button', { name: '▶ Run…' }).click();
-  await page.getByLabel('Environment').selectOption({ label: 'QA' });
-  const preview = page.getByRole('region', { name: 'Workflow preview' });
+  const rows = page.getByRole('list', { name: 'Workflows to run' });
+  await rows.getByRole('button', { name: /preview of workflow 1$/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Workflow preview' });
   await expect(preview.getByRole('row').nth(1)).toContainText('Random data');
-  await expect(preview.getByRole('row').nth(2)).toContainText('Enter at run time');
+  await expect(preview.getByRole('row').nth(2)).toContainText('Run time');
+  await expect(preview.getByRole('row').nth(2)).toContainText('asked in a pop-up');
   await expect(preview.getByRole('row').nth(3)).toContainText('Will be skipped — Skip set in the workflow');
-  await page.getByRole('button', { name: /Run workflow \(3 case/ }).click();
-  await passVariables(page);
-  await expect(page.getByRole('dialog')).toContainText('pause 1 time(s)');
-  // The run asks for data right away, so the next dialog may open as soon as this one closes.
-  await page.getByRole('dialog').getByRole('button', { name: 'Start workflow', exact: true }).click();
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await selectQa(page.getByLabel('Environment of workflow 1'));
+  await page.getByLabel('Name of this run (optional)').fill('Options run');
+  await page.getByRole('button', { name: '▶ Run 1 workflow(s)' }).click();
+  await expect(page.getByRole('dialog')).toContainText('1 test case(s) are set to “Run time” without test data');
+  await page.getByRole('dialog').getByRole('button', { name: 'Run now', exact: true }).click();
 
-  // The run waits until the data of the "Enter at run time" case is given.
+  // The run waits until the values of the "Run time" case are entered.
   const ask = page.getByRole('dialog', { name: 'Enter data for this test case' });
   await expect(ask).toBeVisible({ timeout: 15_000 });
   await expect(ask).toContainText('Ask for account');
-  await expect(page.locator('.progress-wrap label')).toContainText('Waiting for your data');
-  await expect(ask.getByLabel('Value for GetBalance/AccountId')).toHaveValue('9999');
+  await expect(ask).toContainText(saved.id);
+  const sched = page.getByRole('listitem', { name: 'Schedule Options run' });
+  await expect(sched).toContainText('Waiting for your data');
+  await expect(ask.getByLabel('Value for askAcct')).toHaveValue('');
   await axe(page, 'run-time data dialog');
-  await ask.getByLabel('Value for GetBalance/AccountId').fill('1001');
+  await ask.getByLabel('Value for askAcct').fill('1001');
   await ask.getByRole('button', { name: 'Send request' }).click();
-  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
-  await expect(preview.getByRole('row').nth(1)).toContainText('Passed');
-  await expect(preview.getByRole('row').nth(2)).toContainText('Passed');
-  await expect(preview.getByRole('row').nth(3)).toContainText('Skipped');
-
-  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
-  const run = (await (await request.get(`/api/runs/${runs[0].id}`)).json()) as Run;
-  const randomId = run.results[0].request?.body.match(/<acc:AccountId>([^<]*)</)?.[1];
-  expect(randomId).toMatch(/^[A-Z]{4}\d{9}$/);
-  expect(randomId).not.toBe('ACCT000123456');
+  await expect(sched.locator('.sch-head')).toContainText('Completed', { timeout: 30_000 });
+  await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed, 0 errors, 0 blocked, 1 skipped');
+  const run = await latestRun(request);
+  expect(run.results[0].request?.body.match(/<acc:AccountId>([^<]*)</)?.[1]).toMatch(/^\d{10}$/);
+  expect(run.results[0].request?.body).toMatch(/<acc:Email>user\d{6}@example\.com<\/acc:Email>/);
   expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
   expect(run.results[2]).toMatchObject({ outcome: 'skipped', reason: 'Skipped in the workflow.' });
+  // The results of a run open in the pop-up too.
+  await sched.getByRole('button', { name: /Options flow — results in Options run$/ }).click();
+  await expect(preview).toContainText('Run completed');
+  await expect(preview.getByRole('row').nth(2)).toContainText('Passed');
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
 
-  // Skipping the prompt skips the case; an unsaved workflow can run without saving.
-  await page.getByRole('button', { name: 'Edit workflow' }).click();
+  // Skipping the pop-up skips the case; an unsaved workflow can run without saving.
+  await page.getByRole('button', { name: 'Edit workflows' }).click();
   await step.getByLabel('Step 1: skip Skipped close').uncheck();
   await step.getByLabel('Step 1: include Skipped close').uncheck();
   await page.getByRole('button', { name: '▶ Run without saving' }).click();
-  await expect(page.locator('main')).toContainText('unsaved changes will be used');
-  await page.getByRole('button', { name: /Run workflow \(2 case/ }).click();
-  await passVariables(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Start workflow', exact: true }).click();
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toContainText('unsaved changes');
+  await selectQa(page.getByLabel('Environment of workflow 1'));
+  await page.getByLabel('Name of this run (optional)').fill('Options unsaved');
+  await page.getByRole('button', { name: '▶ Run 1 workflow(s)' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Run now', exact: true }).click();
   await expect(ask).toBeVisible({ timeout: 15_000 });
   await ask.getByRole('button', { name: 'Skip this case' }).click();
-  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
-  await expect(preview.getByRole('row').nth(2)).toContainText('Skipped');
-  const latest = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  const sched2 = page.getByRole('listitem', { name: 'Schedule Options unsaved' });
+  await expect(sched2.locator('.sch-head')).toContainText('Completed', { timeout: 30_000 });
+  await expect(sched2.getByRole('row').nth(1)).toContainText('1 skipped');
+  const latest = await latestRun(request);
   expect(latest.unsavedSnapshot).toBe(true);
   expect(latest.results[1].reason).toContain('no data was entered');
 });
 
-test('workflows: test data from a downloaded template is mapped onto the workflow; data that does not match is rejected @sanity', async ({ page, request }) => {
+/** The test-case id (TC…) shown for a case in the data layout of a test-data panel (the layout is collapsed again). */
+async function layoutId(panel: Locator, caseName: string): Promise<string> {
+  const layout = panel.getByRole('table', { name: 'Data layout' });
+  await panel.getByText(/^Data layout/).click();
+  const row = layout.getByRole('row').filter({ hasText: caseName });
+  const id = ((await row.locator('td').first().textContent()) ?? '').trim();
+  expect(id).toMatch(/^TC\d{3,}$/);
+  await panel.getByText(/^Data layout/).click();
+  await expect(layout).toHaveCount(0);
+  return id;
+}
+
+test('test cases get unique test-case ids (TC…) that are shown and saved with the file; copies get their own id @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[], assertions: [{ id: '1', type: 'soapFaultAbsent' as const }] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Ids', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      { ...base, id: 'one', name: 'Id one', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>1001</acc:AccountId>') },
+      { ...base, id: 'two', name: 'Id two', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>1002</acc:AccountId>') },
+    ],
+  };
+  await go(page, 'testcases');
+  await openCases(page, 'Ids', file);
+  const shown = await page.locator('.case-name .tc-id').allTextContents();
+  expect(shown).toHaveLength(2);
+  for (const id of shown) expect(id).toMatch(/^TC\d{3,}$/);
+  expect(new Set(shown).size).toBe(2);
+
+  await page.getByRole('button', { name: 'Duplicate Id one' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit test case' });
+  await expect(editor).toContainText('Id one (copy)');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  const after = await page.locator('.case-name .tc-id').allTextContents();
+  expect(after).toHaveLength(3);
+  expect(new Set(after).size).toBe(3);
+  expect([after[0], after[2]]).toEqual(shown);
+  await page.locator('.case-name').first().click();
+  await expect(editor).toContainText(shown[0]);
+  await page.keyboard.press('Escape');
+
+  await saveAs(page, 'Ids saved');
+  const saved = disk['Ids saved'] as TestCaseFile;
+  expect(saved.cases.map((c) => c.testCaseId)).toEqual(after);
+  // Reopening the saved file keeps the ids.
+  await page.reload();
+  await go(page, 'testcases');
+  await openCases(page, 'Ids saved', saved);
+  expect(await page.locator('.case-name .tc-id').allTextContents()).toEqual(after);
+  // The server rejects a file in which two cases share a test-case id.
+  const bad = await request.post('/api/testcases/validate', { headers: MUTATE, data: { serviceId: ids.soap.id, content: JSON.stringify({ ...saved, cases: saved.cases.map((c) => ({ ...c, testCaseId: 'TC001' })) }) } });
+  expect(bad.status()).toBe(400);
+  expect(((await bad.json()) as { error: string }).error).toContain('Test-case id TC001 is used by');
+});
+
+test('workflows: get a workflow id; test data {"WF…": {"TC…": [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
   const file: TestCaseFile = {
     schemaVersion: 1, name: 'Data', serviceId: ids.soap.id, serviceName: ids.soap.name,
-    cases: [{ ...base, id: 'bal', name: 'Balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+    cases: [{ ...base, id: 'bal', name: 'Balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
   };
   await newWorkflow(page, 'Data flow', [[SOAP_SERVICE, 'Data', file]]);
+  const wfId = ((await page.getByLabel('Workflow id').textContent()) ?? '').trim();
+  expect(wfId).toMatch(/^WF\d{3,}$/);
+  await expect(page.locator('#wf-edit-title')).toContainText(`Edit: Data flow · ${wfId}`);
   const panel = page.getByRole('region', { name: 'Test data' });
+  await expect(panel).toContainText(`Workflow id: ${wfId} — write this workflow's data under "${wfId}"`);
   await expect(panel).toContainText('No test data');
+  const tcId = await layoutId(panel, 'Balance');
+  await panel.getByText(/^Data layout/).click();
+  await expect(panel.getByRole('table', { name: 'Data layout' })).toContainText('${acctNo}');
+  await axe(page, 'test data layout');
+  await panel.getByText(/^Data layout/).click();
+  await expect(page.getByRole('listitem', { name: 'Step 1' })).toContainText(tcId);
+
   await saveNextAs(page, 'Data flow test data.json');
   await panel.getByRole('button', { name: '⬇ Download template' }).click();
   await expect(page.getByRole('status').first()).toContainText('Test-data template saved');
-  const template = (await savedFile<TestDataFile>(page, 'Data flow test data.json'))!;
-  expect(template).toMatchObject({ kind: 'sts-test-data', target: { type: 'workflow', name: 'Data flow' } });
-  expect(template.cases).toEqual([{ step: 1, caseId: 'bal', case: 'Balance', fields: { 'GetBalance/AccountId': '9999' } }]);
+  expect(await savedFile(page, 'Data flow test data.json')).toEqual({ [wfId]: { [tcId]: [''] } });
 
-  // Data made for another workflow, or naming cases and fields the workflow does not have, is rejected.
-  await queueOpen(page, 'other.json', { ...template, target: { type: 'workflow', name: 'Other flow' } });
+  // Pre-verify: a value that is not a single value, an unknown test-case id, too many values; nothing is applied.
+  await queueOpen(page, 'bad types.json', { [wfId]: { [tcId]: [{ id: 1 }], TC999: [1] } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  const check = panel.getByRole('region', { name: 'Data check' });
+  await expect(check).toContainText('✗ 2 problem(s)');
+  await expect(check).toContainText(`${tcId} (“Balance”, step 1): value 1 for ${'${acctNo}'} must be a single value (text, a number or true/false), but it is an object`);
+  await expect(check).toContainText('TC999: there is no test case with this id in the workflow');
+  await expect(check.getByRole('table', { name: 'Data check per test case' })).toContainText('Unknown id');
+  await expect(check.getByRole('button', { name: 'Use this data' })).toHaveCount(0);
+  await axe(page, 'test data check');
+  await queueOpen(page, 'too many.json', { [wfId]: { [tcId]: [1001, 2] } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  await expect(check).toContainText(`${tcId} (“Balance”, step 1): 2 value(s) given, but the test case has 1 variable(s) — too many. Give exactly 1 value(s) in this order: 1. ${'${acctNo}'}.`);
+  await expect(panel).toContainText('No test data');
+
+  // Upload rejects data of another workflow, and test-case data.
+  await queueOpen(page, 'other.json', { WF999: { [tcId]: [1] } });
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
-  await expect(panel.getByRole('alert')).toContainText('made for the workflow “Other flow”, but the open workflow is “Data flow”');
-  await queueOpen(page, 'wrong.json', { ...template, variables: { nope: '1' }, cases: [{ step: 1, caseId: 'bal', case: 'Balance', fields: { 'GetBalance/Nope': 'x' } }, { step: 2, caseId: 'zzz', case: 'Ghost', fields: {} }] });
+  await expect(panel.getByRole('alert')).toContainText(`The file has no data for the workflow ${wfId} (“Data flow”). It contains: WF999.`);
+  await queueOpen(page, 'cases.json', { testCases: { [tcId]: [1] } });
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
-  const errors = panel.getByRole('alert');
-  await expect(errors).toContainText('field “GetBalance/Nope” does not exist in its request');
-  await expect(errors).toContainText('step 2 has no test case with id “zzz”');
-  await expect(errors).toContainText('Variable “nope” is not used');
+  await expect(panel.getByRole('alert')).toContainText('This is test data for test cases');
   await expect(panel).toContainText('No test data');
   await axe(page, 'test data errors');
 
-  await queueOpen(page, 'Data flow test data.json', { ...template, cases: [{ ...template.cases[0], fields: { 'GetBalance/AccountId': '1001' } }] });
-  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  // A file that passes the check can be used straight away; other workflows in the same file are ignored.
+  await queueOpen(page, 'Data flow test data.json', { WF999: { TC123: ['x'] }, [wfId]: { [tcId]: ['1001'] } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  await expect(check).toContainText('✓ ready');
+  await expect(check).toContainText('Data for the other workflow(s) WF999 is ignored.');
+  await check.getByRole('button', { name: 'Use this data' }).click();
   await expect(panel).toContainText('✓ Mapped');
   await expect(panel.getByRole('alert')).toHaveCount(0);
   await saveNextAs(page, 'Data flow.json');
   await page.getByRole('button', { name: 'Save workflow' }).click();
   await expect(page.locator('.file-status')).toContainText('Saved');
   const savedWf = (await savedFile<Workflow>(page, 'Data flow.json'))!;
-  expect(savedWf.testData?.cases[0].fields).toEqual({ 'GetBalance/AccountId': '1001' });
+  expect(savedWf.id).toBe(wfId);
+  expect(savedWf.steps[0].cases[0].testCaseId).toBe(tcId);
+  expect(savedWf.testData?.cases[0]).toMatchObject({ step: 1, testCaseId: tcId, values: { acctNo: '1001' } });
 
   // Removing the case the data refers to makes the attached data stale.
   await page.getByRole('listitem', { name: 'Step 1' }).getByLabel('Step 1: include Balance').uncheck();
@@ -1212,65 +1414,776 @@ test('workflows: test data from a downloaded template is mapped onto the workflo
   await expect(panel).toContainText('✓ Mapped');
 
   await page.getByRole('button', { name: '▶ Run…' }).click();
-  await page.getByLabel('Environment').selectOption({ label: 'QA' });
-  const preview = page.getByRole('region', { name: 'Workflow preview' });
+  const rows = page.getByRole('list', { name: 'Workflows to run' });
+  await expect(rows).toContainText(wfId);
+  await expect(rows).toContainText('saved test data');
+  await rows.getByRole('button', { name: /preview of workflow 1$/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Workflow preview' });
   await expect(preview).toContainText('1 test-data value(s)');
-  await page.getByRole('button', { name: /Run workflow \(1 case/ }).click();
-  await passVariables(page);
-  await confirmDialog(page, 'Start workflow');
-  await expect(page.locator('.progress-wrap label')).toContainText('Workflow completed', { timeout: 30_000 });
-  await expect(preview.getByRole('row').nth(1)).toContainText('Passed');
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+  // ${acctNo} comes from the test data, so the run does not ask for it.
+  const sched = await runListNow(page, 'Data flow run', false);
+  await expect(sched.getByRole('row').nth(1)).toContainText('1 passed');
   const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
   expect(run.testDataName).toBe('Data flow test data.json');
   expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
-  // The server rejects test data that does not match, too.
-  const bad = await request.post('/api/workflows/run', { headers: MUTATE, data: { workflow: savedWf, testData: { ...template, target: { type: 'workflow', name: 'Other' } } } });
+  // The server maps the user format too, and rejects data that does not match.
+  const plan = await request.post('/api/workflows/plan', { headers: MUTATE, data: { workflow: savedWf, testData: { [wfId]: { [tcId]: [4242] } } } });
+  expect(plan.status()).toBe(200);
+  expect(((await plan.json()) as { options: Array<{ variables: Record<string, string> }> }).options[0].variables).toEqual({ acctNo: '4242' });
+  const bad = await request.post('/api/workflows/run', { headers: MUTATE, data: { workflow: savedWf, testData: { [wfId]: { [tcId]: ['1', '2'] } } } });
   expect(bad.status()).toBe(400);
-  expect(((await bad.json()) as { error: string }).error).toContain('does not match the workflow');
+  expect(((await bad.json()) as { error: string }).error).toContain(`does not match the workflow “Data flow”: ${tcId} (“Balance”, step 1): 2 value(s) given, but the test case has 1 variable(s) — too many`);
 });
 
-test('run tests: test data from a template replaces request values; data for other test cases is rejected', async ({ page, request }) => {
+test('workflows: a value passed from one response to the next request is never asked for at run time and never part of the test data @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Pass on', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      { ...base, id: 'login', name: 'Pass login', operationId: ids.op(ids.soap, 'Login'), body: soapEnv('Login', '<acc:UserId>${userId}</acc:UserId><acc:Password>${password}</acc:Password>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] },
+      { ...base, id: 'bal', name: 'Pass balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:Session>${sessionToken}</acc:Session><acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+    ],
+  };
+  await newWorkflow(page, 'Pass on flow', [[SOAP_SERVICE, 'Pass on', file], [SOAP_SERVICE, 'Pass on', file]]);
+  const step1 = page.getByRole('listitem', { name: 'Step 1' });
+  await step1.getByLabel('Step 1: include Pass balance').uncheck();
+  const step2 = page.getByRole('listitem', { name: 'Step 2' });
+  await step2.getByLabel('Step 2: include Pass login').uncheck();
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  const v = page.getByRole('group', { name: 'Variable 1' });
+  await v.getByLabel('Name').fill('sessionToken');
+  await v.getByLabel('From step').selectOption({ index: 1 });
+  await pickVariableCase(v, 'Pass login');
+  await v.getByLabel('Read from').selectOption('xmlElement');
+  await v.getByLabel('XML element').fill('SessionToken');
+
+  const wfId = ((await page.getByLabel('Workflow id').textContent()) ?? '').trim();
+  const panel = page.getByRole('region', { name: 'Test data' });
+  const loginId = await layoutId(panel, 'Pass login');
+  const balId = await layoutId(panel, 'Pass balance');
+  await panel.getByText(/^Data layout/).click();
+  const layout = panel.getByRole('table', { name: 'Data layout' });
+  await expect(layout.getByRole('row').filter({ hasText: 'Pass balance' })).not.toContainText('${sessionToken}');
+  await expect(panel).toContainText('Passed from another test case (its request or response), so never given in test data or asked for at run time: ${sessionToken}');
+  await panel.getByText(/^Data layout/).click();
+
+  // A value for the passed variable counts as one value too many.
+  await queueOpen(page, 'with session.json', { [wfId]: { [loginId]: ['user1', SECRET], [balId]: ['tok-x', '1001'] } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  const check = panel.getByRole('region', { name: 'Data check' });
+  await expect(check).toContainText(`${balId} (“Pass balance”, step 2): 2 value(s) given, but the test case has 1 variable(s) — too many. Give exactly 1 value(s) in this order: 1. \${acctNo}.`);
+  await queueOpen(page, 'pass on data.json', { [wfId]: { [loginId]: ['user1', SECRET], [balId]: ['1001'] } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  await expect(check).toContainText('✓ ready');
+  await check.getByRole('button', { name: 'Use this data' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+
+  await page.getByRole('button', { name: '▶ Run without saving' }).click();
+  // Nothing is asked: the test data fills the other variables and sessionToken comes from the login response.
+  const sched = await runListNow(page, 'Pass on run', false);
+  await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(run.runtimeVariables).toEqual([]);
+  expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  expect(run.results[1].request?.body).toMatch(/<acc:Session>(tok-123|\*\*\*\*)<\/acc:Session>/);
+
+  // Taking the value from a case that runs later is warned about in the preview and explained when the case is blocked.
+  const wf = (await (await request.post('/api/workflows/validate', { headers: MUTATE, data: { workflow: { name: 'Late', steps: [
+    { id: 'a', serviceId: ids.soap.id, testCaseFile: 'Pass on', cases: file.cases, caseIds: ['bal'], options: {} },
+    { id: 'b', serviceId: ids.soap.id, testCaseFile: 'Pass on', cases: file.cases, caseIds: ['login'], options: {} },
+  ], variables: [{ name: 'sessionToken', stepId: 'b', caseId: 'login', source: 'xmlElement', path: 'SessionToken' }] } } })).json()) as Workflow;
+  const plan = (await (await request.post('/api/workflows/plan', { headers: MUTATE, data: { workflow: wf } })).json()) as { warnings: string[] };
+  expect(plan.warnings.join(' ')).toContain('uses ${sessionToken}, which is passed from the response of “Step 2 · Pass login”, which runs later');
+});
+
+test('run tests: test data {"testCases": {"TC…": [values]}} fills the ${variables} of each case without asking at run time; wrong data is rejected with the test-case id', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
   const file: TestCaseFile = {
     schemaVersion: 1, name: 'Td cases', serviceId: ids.soap.id, serviceName: ids.soap.name,
-    cases: [{ ...base, id: 'bal', name: 'Balance from data', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>9999</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+    cases: [{ ...base, id: 'bal', name: 'Balance from data', operationId: ids.op(ids.soap, 'GetBalance'), headers: { 'X-Channel': '${channel}' }, body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
   };
   await go(page, 'testcases');
   await openCases(page, 'Td cases', file);
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'QA' });
   const panel = page.getByRole('region', { name: 'Test data' });
+  const tcId = await layoutId(panel, 'Balance from data');
   await saveNextAs(page, 'Td cases test data.json');
   await panel.getByRole('button', { name: '⬇ Download template' }).click();
   await expect(page.getByRole('status').first()).toContainText('Test-data template saved');
-  const template = (await savedFile<TestDataFile>(page, 'Td cases test data.json'))!;
-  expect(template.target).toEqual({ type: 'testcases', name: 'Td cases' });
+  expect(await savedFile(page, 'Td cases test data.json')).toEqual({ testCases: { [tcId]: ['', ''] } });
 
-  await queueOpen(page, 'wf.json', { ...template, target: { type: 'workflow', name: 'Data flow' } });
+  await queueOpen(page, 'wf.json', { WF001: { [tcId]: ['1'] } });
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
-  await expect(panel.getByRole('alert')).toContainText('made for the workflow “Data flow”, not for the test-case file “Td cases”');
-  await queueOpen(page, 'other-cases.json', { ...template, cases: [{ caseId: 'nope', case: 'Unknown', fields: {} }] });
+  await expect(panel.getByRole('alert')).toContainText('This is workflow test data (WF001)');
+  await queueOpen(page, 'other-cases.json', { testCases: { TC999: ['1'] } });
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
-  await expect(panel.getByRole('alert')).toContainText('there is no test case with id “nope”');
+  await expect(panel.getByRole('alert')).toContainText('TC999: there is no test case with this id in “Td cases”');
+  await queueOpen(page, 'too-few.json', { testCases: { [tcId]: ['1001'] } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel.getByRole('alert')).toContainText(`${tcId} (“Balance from data”): 1 value(s) given, but the test case has 2 variable(s) — too few. Give exactly 2 value(s) in this order: 1. ${'${channel}'}, 2. ${'${acctNo}'}.`);
   await queueOpen(page, 'not-json.json', 'this is not json');
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
   await expect(panel.getByRole('alert')).toContainText('not a valid JSON file');
 
-  await queueOpen(page, 'Td cases test data.json', { ...template, cases: [{ ...template.cases[0], fields: { 'GetBalance/AccountId': '1001' } }] });
+  await queueOpen(page, 'Td cases test data.json', { testCases: { [tcId]: ['web', 1001] } });
   await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
   await expect(panel).toContainText('✓ Mapped');
-  await startRunAndWait(page);
+  // Both variables come from the test data, so the run does not ask for run-time values.
+  await page.getByRole('button', { name: /Start run/ }).click();
+  await confirmDialog(page, 'Start run');
+  await expect(page.getByRole('dialog', { name: 'Run-time values' })).toHaveCount(0);
+  await expect(page.locator('.progress-wrap label')).toContainText(/Run (completed|cancelled)/, { timeout: 30_000 });
   await expect(liveOutcome(page, 'Balance from data')).toContainText('Passed');
   const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
   expect(run.testDataName).toBe('Td cases test data.json');
   expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  expect(run.results[0].request?.headers['X-Channel']).toBe('web');
 });
+
+test('test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const sso = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://webservices.cashedge.com/services">
+   <soapenv:Header>
+      <ser:HomeID>\${baseHomeID}</ser:HomeID>
+      <ser:Username>\${adminUser}</ser:Username>
+      <ser:Password>\${adminPass}</ser:Password>
+   </soapenv:Header>
+   <soapenv:Body>
+      <ser:SSOLogin>
+         <ser:RqUID>d3de53b5-e981-48af-851b-ff4a5d838448</ser:RqUID>
+        <ser:Payload><![CDATA[INSTITUTION_ID=\${homeId}&USER_FI_NUMBER=\${username}&FIRST_NAME=Stanford&LAST_NAME=Hark&EMAIL=\${emailId}&STREET=1221%20SCENERY%20Dr&CITY=cheton&STATE=MN&ZIP=51120&SSN=\${ssn}&DOB=\${dob}&PHONE=\${phone}&ANUM0=443794&ACCOUNT_NUMBER0=\${acnum}&ADSC0=CHECKING1&ATYP0=1&ASTAT0=0&BALANCE0=2100&ASEG0=&RTN0=322070381&DRV_LIC=258963177&DRV_LIC_STATE=MN&USER_IN_GOOD_STANDING=&CE_APPLICATION_CODE=TN]]></ser:Payload>
+         <ser:AgreementAccepted>true</ser:AgreementAccepted>
+     </ser:SSOLogin>
+   </soapenv:Body>
+</soapenv:Envelope>`;
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'SSO data', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ id: 'sso', name: 'SSOLogin happy path', serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'Login'), description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready', dependsOn: [], body: sso, assertions: [{ id: '1', type: 'statusCode', expected: '200' }] }],
+  };
+  await go(page, 'testcases');
+  await openCases(page, 'SSO data', file);
+  await page.getByRole('link', { name: /Run tests/ }).click();
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  const panel = page.getByRole('region', { name: 'Test data' });
+  const tcId = await layoutId(panel, 'SSOLogin happy path');
+  await panel.getByText(/^Data layout/).click();
+  const vars = panel.getByRole('table', { name: 'Data layout' }).locator('.td-vars li');
+  await expect(vars).toHaveText(['${baseHomeID}', '${adminUser}', '${adminPass}', '${homeId}', '${username}', '${emailId}', '${ssn}', '${dob}', '${phone}', '${acnum}']);
+  await axe(page, 'data layout of the SSO login');
+  await panel.getByText(/^Data layout/).click();
+
+  const values = ['0', 'jsfadmin', 'JsfAdminUser2021$@', '88850102', 'zeroJbBfHCKU', 'gedag@fiserv.com', '0351063920', '01/01/1959', '3666082066', '443794'];
+  await queueOpen(page, 'sampleTestData.json', { testCases: { [tcId]: values.slice(0, 6) } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  const check = panel.getByRole('region', { name: 'Data check' });
+  await expect(check).toContainText(`${tcId} (“SSOLogin happy path”): 6 value(s) given, but the test case has 10 variable(s) — too few. Give exactly 10 value(s) in this order: 1. \${baseHomeID}, 2. \${adminUser}, 3. \${adminPass}`);
+  await queueOpen(page, 'sampleTestData.json', { testCases: { [tcId]: values } });
+  await panel.getByRole('button', { name: '✓ Verify data file…' }).click();
+  await expect(check).toContainText('✓ ready');
+  await expect(check.getByRole('table', { name: 'Data check per test case' })).toContainText('10 of 10');
+  await axe(page, 'data check of the SSO login');
+  await check.getByRole('button', { name: 'Use this data' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+
+  await page.getByRole('button', { name: /Start run/ }).click();
+  await confirmDialog(page, 'Start run');
+  await expect(page.getByRole('dialog', { name: 'Run-time values' })).toHaveCount(0);
+  await expect(page.locator('.progress-wrap label')).toContainText(/Run (completed|cancelled)/, { timeout: 30_000 });
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  const body = run.results[0].request?.body ?? '';
+  expect(body).toContain('<ser:HomeID>0</ser:HomeID>');
+  expect(body).toContain('<ser:Username>jsfadmin</ser:Username>');
+  expect(body).not.toContain('JsfAdminUser2021$@');
+  expect(body).toContain('INSTITUTION_ID=88850102&USER_FI_NUMBER=zeroJbBfHCKU');
+  expect(body).toContain('SSN=0351063920&DOB=01/01/1959&PHONE=3666082066');
+  expect(body).toContain('ACCOUNT_NUMBER0=443794');
+  expect(body).not.toContain('${');
+});
+
+test('an open page that runs an older version of the studio asks the user to reload', async ({ page }) => {
+  await go(page, 'home');
+  const banner = page.getByRole('alert').filter({ hasText: 'A new version of Service Test Studio is available' });
+  await expect(banner).toHaveCount(0);
+  await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, build: 'index-NEWER123.js' } }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(banner).toBeVisible();
+  await axe(page, 'update banner');
+  await page.unroute('**/api/health');
+  await banner.getByRole('button', { name: 'Reload now' }).click();
+  await expect(page.locator('main h1')).toBeVisible();
+  await expect(banner).toHaveCount(0);
+});
+
+test('run tests: saved test cases can be picked from a list, and their uploaded test data stays with them for the session @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const fileOf = (name: string, caseName: string): TestCaseFile => ({
+    schemaVersion: 1, name, serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'b', name: caseName, operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+  });
+  await go(page, 'testcases');
+  await openCases(page, 'Pick A', fileOf('Pick A', 'Balance A'));
+  await openCases(page, 'Pick B', fileOf('Pick B', 'Balance B'));
+
+  await go(page, 'run');
+  const saved = page.getByLabel('Saved test cases');
+  await expect(saved.locator('option')).toContainText([/Pick A/, /Pick B/]);
+  await saved.selectOption({ label: (await saved.locator('option', { hasText: 'Pick A' }).textContent())!.trim() });
+  await expect(page.locator('main table tbody tr')).toContainText(['Balance A']);
+  await expect(page.locator('main')).toContainText('Pick A');
+  const panel = page.getByRole('region', { name: 'Test data' });
+  const tcId = await layoutId(panel, 'Balance A');
+  await queueOpen(page, 'pick a data.json', { testCases: { [tcId]: ['1001'] } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel).toContainText('pick a data.json');
+  await expect(panel).toContainText('✓ Mapped');
+  await axe(page, 'run tests with saved test cases and test data');
+
+  // Another set has its own (no) test data; switching back, and leaving the page or reloading, keeps the data.
+  await saved.selectOption({ label: (await saved.locator('option', { hasText: 'Pick B' }).textContent())!.trim() });
+  await expect(page.locator('main table tbody tr')).toContainText(['Balance B']);
+  await expect(panel).toContainText('No test data');
+  await saved.selectOption({ label: (await saved.locator('option', { hasText: 'Pick A' }).textContent())!.trim() });
+  await expect(panel).toContainText('pick a data.json');
+  await go(page, 'home');
+  await page.reload();
+  await go(page, 'run');
+  await expect(page.locator('main table tbody tr')).toContainText(['Balance A']);
+  await expect(panel).toContainText('✓ Mapped');
+  await page.getByLabel('Environment').selectOption({ label: 'QA' });
+  await page.getByRole('button', { name: /Start run/ }).click();
+  await confirmDialog(page, 'Start run');
+  await expect(page.locator('.progress-wrap label')).toContainText(/Run (completed|cancelled)/, { timeout: 30_000 });
+  await expect(liveOutcome(page, 'Balance A')).toContainText('Passed');
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(run.testDataName).toBe('pick a data.json');
+  expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+
+  // Removing the data is the only way it goes away (besides signing out).
+  await panel.getByRole('button', { name: 'Remove test data' }).click();
+  await expect(panel).toContainText('No test data');
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Test data' })).toContainText('No test data');
+});
+
+test('workflows: workflows opened or saved in the session are listed and can be opened on the Workflows and Run workflow pages @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'List cases', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'b', name: 'List balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] }],
+  };
+  for (const name of ['List flow A', 'List flow B']) {
+    await newWorkflow(page, name, [[SOAP_SERVICE, 'List cases', file]]);
+    await saveNextAs(page, `${name}.json`);
+    await page.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(page.locator('.file-status')).toContainText('Saved');
+    disk[name] = await savedFile(page, `${name}.json`);
+  }
+  const list = page.getByRole('list', { name: 'Saved workflows' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('listitem').first()).toContainText('List flow B');
+  await expect(list.getByRole('listitem').first()).toContainText('Open');
+  await axe(page, 'saved workflows list');
+  await list.getByRole('button', { name: 'Open workflow List flow A' }).click();
+  await expect(page.getByLabel('Workflow name')).toHaveValue('List flow A');
+  await expect(page.locator('.file-status')).toContainText('List flow A');
+
+  // Unsaved changes are protected when another workflow is opened from the list.
+  await page.getByLabel('Workflow name').fill('List flow A changed');
+  await list.getByRole('button', { name: 'Open workflow List flow B' }).click();
+  await confirmDialog(page, 'Discard and open');
+  await expect(page.getByLabel('Workflow name')).toHaveValue('List flow B');
+
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  const rows = page.getByRole('list', { name: 'Workflows to run' });
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toContainText('List flow B');
+  const add = page.getByLabel('Add a workflow');
+  await expect(add.locator('option')).toHaveCount(3);
+  await add.selectOption({ label: (await add.locator('option', { hasText: 'List flow A' }).textContent())!.trim() });
+  await expect(rows.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Remove workflow 1' }).click();
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  await expect(rows).toContainText('List flow A');
+  await runListNow(page, 'List run');
+  const run = (await (await request.get(`/api/runs/${((await (await request.get('/api/runs')).json()) as RunListItem[])[0].id}`)).json()) as Run;
+  expect(run.workflowName).toBe('List flow A');
+
+  // The list survives a reload; Remove takes a workflow off the list.
+  await page.reload();
+  await go(page, 'workflows');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await list.getByRole('button', { name: 'Remove workflow List flow B from the list' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  // The last workflow can be removed too, also while it is open: it is closed and leaves Run workflow as well.
+  await list.getByRole('button', { name: 'Open workflow List flow A' }).click();
+  await expect(list.getByRole('listitem').first()).toContainText('Open');
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  await expect(page.getByRole('list', { name: 'Workflows to run' })).toContainText('List flow A');
+  await page.getByRole('button', { name: 'Edit workflows' }).click();
+  await list.getByRole('button', { name: 'Remove workflow List flow A from the list' }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByLabel('Workflow name')).toHaveCount(0);
+  await expect(page.locator('main')).toContainText('Create a new workflow, or open a workflow file from your computer.');
+  await page.getByRole('link', { name: /^Run workflow/ }).click();
+  await expect(page.locator('main')).toContainText('No workflows in the list');
+  await expect(page.getByLabel('Add a workflow')).toHaveCount(0);
+
+  // Removing an open workflow with unsaved changes asks first.
+  await queueOpen(page, 'List flow A.json', disk['List flow A']);
+  await go(page, 'workflows');
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await page.getByLabel('Workflow name').fill('Changed');
+  await list.getByRole('button', { name: 'Remove workflow List flow A from the list' }).click();
+  await confirmDialog(page, 'Cancel');
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByLabel('Workflow name')).toHaveValue('Changed');
+  await list.getByRole('button', { name: 'Remove workflow List flow A from the list' }).click();
+  await confirmDialog(page, 'Remove');
+  await expect(list).toHaveCount(0);
+  await expect(page.getByLabel('Workflow name')).toHaveCount(0);
+});
+
+test('environments: one environment is the default and is pre-selected on the run pages; it can be set on the Environments and Run pages @sanity', async ({ page, request }) => {
+  await go(page, 'environments');
+  await page.getByRole('button', { name: 'Broken REST', exact: true }).click();
+  await page.getByRole('button', { name: '★ Set as default' }).click();
+  await expect(page.locator('main')).toContainText('★ Default environment');
+  await expect(page.getByRole('status').filter({ hasText: '“Broken REST” is now the default environment.' })).toBeVisible();
+  let envs = (await (await request.get('/api/environments')).json()) as Array<{ name: string; isDefault?: boolean }>;
+  expect(envs.filter((e) => e.isDefault).map((e) => e.name)).toEqual(['Broken REST']);
+  await axe(page, 'default environment');
+
+  // The run pages pre-select the default.
+  const ids = await sampleProject(request);
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Default env', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ id: 'b', name: 'Default env balance', serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'GetBalance'), description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready', dependsOn: [], body: soapEnv('GetBalance', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] }],
+  };
+  await go(page, 'testcases');
+  await openCases(page, 'Default env', file);
+  await go(page, 'run');
+  const env = page.getByLabel('Environment');
+  await expect(env.locator('option:checked')).toHaveText('Broken REST');
+  await expect(page.locator('main')).toContainText('★ Default');
+  // The chosen environment can be made the default from the run page.
+  await env.selectOption({ label: 'QA' });
+  await page.getByRole('button', { name: '★ Make default' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '“QA” is now the default environment.' })).toBeVisible();
+  envs = (await (await request.get('/api/environments')).json()) as Array<{ name: string; isDefault?: boolean }>;
+  expect(envs.filter((e) => e.isDefault).map((e) => e.name)).toEqual(['QA']);
+  await newWorkflow(page, 'Default env flow', [[SOAP_SERVICE, 'Default env', file]]);
+  await page.getByRole('button', { name: '▶ Run without saving' }).click();
+  await expect(page.getByLabel('Environment of workflow 1').locator('option:checked')).toHaveText('QA ★');
+  // The server keeps at most one default.
+  const all = (await (await request.get('/api/environments')).json()) as Array<Record<string, unknown>>;
+  const put = await request.put('/api/environments', { headers: MUTATE, data: all.map((e) => ({ ...e, isDefault: true })) });
+  expect(((await put.json()) as Array<{ isDefault?: boolean }>).filter((e) => e.isDefault)).toHaveLength(1);
+});
+
+test('workflows: opening a test-case or test-data file as a workflow, while a workflow is open, explains what the file is and keeps the open workflow', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'GetContacts tests', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ id: 'b', name: 'Contacts', serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'GetBalance'), description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready', dependsOn: [], body: soapEnv('GetBalance', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: '1', type: 'soapFaultAbsent' }] }],
+  };
+  await newWorkflow(page, 'Kept open', [[SOAP_SERVICE, 'GetContacts tests', file]]);
+  await saveNextAs(page, 'Kept open.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+
+  await queueOpen(page, 'GetContacts_HappyPath.json', file);
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  const msg = page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: '“GetContacts_HappyPath.json” cannot be opened: This is a test-case file of the service “AccountBinding” (1 test case(s)), not a workflow file.' });
+  await expect(msg.first()).toBeVisible();
+  await expect(msg.first()).toContainText('Load test-case file for step');
+  await queueOpen(page, 'wf data.json', { WF001: { TC001: ['x'] } });
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: 'This is a test-data file for workflow(s) WF001, not a workflow file.' }).first()).toBeVisible();
+  await expect(page.getByLabel('Workflow name')).toHaveValue('Kept open');
+});
+
+test('workflows: several workflows run one after another, now or from a chosen time, on the server; schedules can be cancelled @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const fileOf = (n: string, acct: string): TestCaseFile => ({
+    schemaVersion: 1, name: n, serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'b', name: `${n} balance`, operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', `<acc:AccountId>${acct}</acc:AccountId>`), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+  });
+  const saved: Workflow[] = [];
+  for (const [n, acct] of [['Sched one', '1001'], ['Sched two', '9999'], ['Sched three', '1001']] as const) {
+    await newWorkflow(page, n, [[SOAP_SERVICE, n, fileOf(n, acct)]]);
+    await saveNextAs(page, `${n}.json`);
+    await page.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(page.locator('.file-status')).toContainText('Saved');
+    saved.push((await savedFile<Workflow>(page, `${n}.json`))!);
+  }
+  await go(page, 'runworkflow');
+  const panel = page.getByRole('region', { name: 'Workflows to run' });
+  const add = panel.getByLabel('Add a workflow');
+  const pick = async (name: string) => add.selectOption({ label: (await add.locator('option', { hasText: name }).first().textContent())!.trim() });
+  await pick('Sched one');
+  await pick('Sched two');
+  await pick('Sched three');
+  const rows = panel.getByRole('list', { name: 'Workflows to run' });
+  await expect(rows.getByRole('listitem')).toHaveCount(3);
+  await expect(panel.getByLabel('Start of workflow 1').locator('option:checked')).toHaveText('Now');
+  await expect(panel.getByLabel('Start of workflow 2').locator('option:checked')).toHaveText('Right after the previous');
+  for (const n of [1, 2, 3]) {
+    const sel = panel.getByLabel(`Environment of workflow ${n}`);
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: /^QA( ★)?$/ }).textContent())!.trim() });
+  }
+  await panel.getByLabel('Name of this run (optional)').fill('Back to back');
+  await panel.getByText('Stop when a workflow has failed test cases').click();
+  await axe(page, 'run several workflows');
+  await panel.getByRole('button', { name: '▶ Run 3 workflow(s)' }).click();
+  await confirmDialog(page, 'Run now');
+  const sched = page.getByRole('listitem', { name: 'Schedule Back to back' });
+  await expect(sched).toContainText('Completed', { timeout: 30_000 });
+  const cells = sched.getByRole('row');
+  await expect(cells.nth(1)).toContainText('Finished');
+  await expect(cells.nth(1)).toContainText('1 passed, 0 failed');
+  await expect(cells.nth(2)).toContainText('0 passed, 1 failed');
+  // Workflow 2 failed and the schedule stops when a workflow fails: workflow 3 does not run.
+  await expect(cells.nth(3)).toContainText('Not run');
+  await expect(cells.nth(3)).toContainText('“Sched two” had 1 failed test case(s)');
+  await sched.getByRole('button', { name: 'Report of Sched one in Back to back' }).click();
+  await expect(page).toHaveURL(/#\/reports\//);
+  await expect(page.locator('main')).toContainText('Sched one');
+
+  // A workflow with a start time waits on the server until then.
+  const envs = (await (await request.get('/api/environments')).json()) as Array<{ id: string; name: string }>;
+  const qa = envs.find((e) => e.name === 'QA')!.id;
+  const timed = await request.post('/api/schedules', { headers: MUTATE, data: { name: 'Timed', items: [
+    { workflow: saved[0], environmentId: qa, start: 'at', at: new Date(Date.now() + 3000).toISOString() },
+    { workflow: saved[2], environmentId: qa, start: 'afterPrevious' },
+  ] } });
+  expect(timed.status()).toBe(201);
+  const created = (await timed.json()) as Schedule;
+  expect(created.status).toBe('scheduled');
+  expect(created.items.map((i) => i.state)).toEqual(['waiting', 'waiting']);
+  await expect.poll(async () => ((await (await request.get(`/api/schedules/${created.id}`)).json()) as Schedule).status, { timeout: 30_000 }).toBe('completed');
+  const finished = (await (await request.get(`/api/schedules/${created.id}`)).json()) as Schedule;
+  expect(finished.items.map((i) => [i.state, i.summary?.passed])).toEqual([['done', 1], ['done', 1]]);
+  expect(Date.parse(finished.items[0].startedAt!)).toBeGreaterThanOrEqual(Date.parse(created.items[0].at!) - 50);
+  // Start times in the past and invalid workflows are rejected with the workflow number.
+  const bad = await request.post('/api/schedules', { headers: MUTATE, data: { items: [{ workflow: saved[0], start: 'at', at: '2020-01-01T00:00:00Z' }, { workflow: { name: 'x', steps: [] } }] } });
+  expect(bad.status()).toBe(400);
+  const err = ((await bad.json()) as { error: string }).error;
+  expect(err).toContain('Workflow 1 (“Sched one”): its start time');
+  expect(err).toContain('is in the past');
+  expect(err).toContain('Workflow 2 (“x”): Add at least one step');
+
+  // Scheduled for later in the UI, then cancelled before it starts.
+  await page.reload();
+  await go(page, 'runworkflow');
+  await expect(panel).toBeVisible();
+  await pick('Sched three');
+  await panel.getByLabel('Start of workflow 1').selectOption('at');
+  await expect(panel.getByLabel('Start time of workflow 1')).toBeVisible();
+  await panel.getByLabel('Name of this run (optional)').fill('Later');
+  await panel.getByRole('button', { name: '🕒 Schedule 1 workflow(s)' }).click();
+  await confirmDialog(page, 'Schedule');
+  const later = page.getByRole('listitem', { name: 'Schedule Later' });
+  await expect(later).toContainText('Scheduled');
+  await expect(later.getByRole('row').nth(1)).toContainText('Waiting');
+  await later.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDialog(page, 'Cancel run');
+  await expect(later).toContainText('Cancelled');
+  await expect(later.getByRole('row').nth(1)).toContainText('cancelled before this workflow started');
+  // Schedules belong to their user.
+  expect((await request.get('/api/schedules/sch-unknown')).status()).toBe(404);
+});
+
+test('run workflow: one test-data file for all workflows of the list is checked per workflow id @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const fileOf = (n: string): TestCaseFile => ({
+    schemaVersion: 1, name: n, serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'b', name: `${n} balance`, operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] }],
+  });
+  const saved: Workflow[] = [];
+  for (const n of ['Multi A', 'Multi B']) {
+    await newWorkflow(page, n, [[SOAP_SERVICE, n, fileOf(n)]]);
+    await saveNextAs(page, `${n}.json`);
+    await page.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(page.locator('.file-status')).toContainText('Saved');
+    saved.push((await savedFile<Workflow>(page, `${n}.json`))!);
+  }
+  const [a, b] = saved.map((w) => ({ wf: w.id, tc: w.steps[0].cases[0].testCaseId! }));
+  await go(page, 'runworkflow');
+  const add = page.getByLabel('Add a workflow');
+  for (const n of ['Multi A', 'Multi B']) await add.selectOption({ label: (await add.locator('option', { hasText: n }).first().textContent())!.trim() });
+  const td = page.getByRole('region', { name: 'Test data' });
+  await expect(td).toContainText(`{"${a.wf}": {"TC…": [...]}, "${b.wf}": {"TC…": [...]}}`);
+  await expect(td.getByRole('list', { name: 'Test data per workflow' }).getByRole('listitem')).toHaveCount(2);
+  await expect(td.getByRole('list', { name: 'Test data per workflow' })).toContainText('none — Run time cases ask');
+
+  // Each workflow is checked against its own section; a workflow that is not in the list is ignored.
+  await queueOpen(page, 'multi.json', { [a.wf]: { [a.tc]: ['1001'] }, [b.wf]: { [b.tc]: ['1', '2'] }, WF999: { TC001: ['x'] } });
+  await td.getByRole('button', { name: '✓ Verify data file…' }).click();
+  const check = td.getByRole('region', { name: 'Data check' });
+  await expect(check).toContainText('✗ 1 problem(s)');
+  await expect(check).toContainText(`${b.wf} (“Multi B”): ${b.tc} (“Multi B balance”, step 1): 2 value(s) given, but the test case has 1 variable(s) — too many`);
+  await expect(check).toContainText('Data for WF999 is ignored: this workflow is not in the list.');
+  const perWf = check.getByRole('table', { name: 'Data check per workflow' });
+  await expect(perWf.getByRole('row').nth(1)).toContainText('✓ OK');
+  await expect(perWf.getByRole('row').nth(2)).toContainText('✗ Problem');
+  await axe(page, 'test data check for several workflows');
+  await queueOpen(page, 'multi.json', { [a.wf]: { [a.tc]: ['1001'] }, [b.wf]: { [b.tc]: ['1', '2'] } });
+  await td.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(td).toContainText('No test data file');
+  await queueOpen(page, 'none.json', { WF999: { TC001: ['x'] } });
+  await td.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(check).toContainText(`The file has no data for any of the workflows ${a.wf}, ${b.wf}. It contains: WF999.`);
+
+  await queueOpen(page, 'multi.json', { [a.wf]: { [a.tc]: ['1001'] }, [b.wf]: { [b.tc]: [1001] } });
+  await td.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(td).toContainText('✓ Mapped');
+  await expect(td.getByRole('list', { name: 'Test data per workflow' })).toContainText(`${b.wf} Multi B: from “multi.json”`);
+  // The preview pop-up of each workflow shows the values it gets.
+  await page.getByRole('button', { name: /preview of workflow 2$/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Workflow preview' });
+  await expect(preview).toContainText(b.wf);
+  await expect(preview).toContainText('1 test-data value(s)');
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+  const sched = await runListNow(page, 'Multi run', false);
+  await expect(sched.getByRole('row').nth(1)).toContainText('1 passed');
+  await expect(sched.getByRole('row').nth(2)).toContainText('1 passed');
+  const runs = (await (await request.get('/api/runs')).json()) as RunListItem[];
+  for (const r of runs.slice(0, 2)) {
+    const run = (await (await request.get(`/api/runs/${r.id}`)).json()) as Run;
+    expect(run.testDataName).toBe('multi.json');
+    expect(run.results[0].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  }
+});
+
+test('workflows: a value can be taken from the request of a case, as well as from its response, and used in a later step @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'From request', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      // The account sent in step 1 comes from the test data; step 2 sends the same account, taken from step 1's request.
+      { ...base, id: 'first', name: 'First balance', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+      { ...base, id: 'again', name: 'Same account again', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${sentAccount}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+    ],
+  };
+  await newWorkflow(page, 'From request flow', [[SOAP_SERVICE, 'From request', file], [SOAP_SERVICE, 'From request', file]]);
+  await page.getByRole('listitem', { name: 'Step 1' }).getByLabel('Step 1: include Same account again').uncheck();
+  await page.getByRole('listitem', { name: 'Step 2' }).getByLabel('Step 2: include First balance').uncheck();
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  const v = page.getByRole('group', { name: 'Variable 1' });
+  await v.getByLabel('Name').fill('sentAccount');
+  await v.getByLabel('From step').selectOption({ index: 1 });
+  await expect(v.getByLabel('Value from').locator('option')).toHaveText(['Request', 'Response']);
+  await v.getByLabel('Value from').selectOption('request');
+  await pickVariableCase(v, 'First balance');
+  await v.getByLabel('Read from').selectOption('xmlElement');
+  await v.getByLabel('XML element').fill('AccountId');
+  await axe(page, 'variable from a request');
+  const wfId = ((await page.getByLabel('Workflow id').textContent()) ?? '').trim();
+  const panel = page.getByRole('region', { name: 'Test data' });
+  const tcId = await layoutId(panel, 'First balance');
+  // ${sentAccount} is passed from step 1, so the data layout only asks for ${acctNo}.
+  await panel.getByText(/^Data layout/).click();
+  await expect(panel).toContainText('Passed from another test case (its request or response), so never given in test data or asked for at run time: ${sentAccount}');
+  await panel.getByText(/^Data layout/).click();
+  await queueOpen(page, 'from request data.json', { [wfId]: { [tcId]: ['1001'] } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+  await saveNextAs(page, 'From request flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'From request flow.json'))!;
+  expect(saved.variables[0]).toMatchObject({ name: 'sentAccount', from: 'request', source: 'xmlElement', path: 'AccountId' });
+
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  const sched = await runListNow(page, 'From request run', false);
+  await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
+  const run = await latestRun(request);
+  expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+  // Older workflow files without "from" keep reading the response.
+  const old = await request.post('/api/workflows/validate', { headers: MUTATE, data: { workflow: { ...saved, variables: [{ ...saved.variables[0], from: undefined }] } } });
+  expect(((await old.json()) as Workflow).variables[0].from).toBe('response');
+});
+
+test('workflows: "Read from: Variable" passes the value a ${variable} had in a request; it only goes with "Value from: Request" and switching asks first @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Variable source', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      { ...base, id: 'first', name: 'Balance by number', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${acctNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+      { ...base, id: 'again', name: 'Balance of the same number', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${sameNo}</acc:AccountId>'), assertions: [{ id: '1', type: 'xmlElementEquals', path: 'Balance', expected: '250.00' }] },
+    ],
+  };
+  await newWorkflow(page, 'Variable source flow', [[SOAP_SERVICE, 'Variable source', file], [SOAP_SERVICE, 'Variable source', file]]);
+  await page.getByRole('listitem', { name: 'Step 1' }).getByLabel('Step 1: include Balance of the same number').uncheck();
+  await page.getByRole('listitem', { name: 'Step 2' }).getByLabel('Step 2: include Balance by number').uncheck();
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  const v = page.getByRole('group', { name: 'Variable 1' });
+  await v.getByLabel('Name').fill('sameNo');
+  await v.getByLabel('From step').selectOption({ index: 1 });
+  await pickVariableCase(v, 'Balance by number');
+  await expect(v.getByLabel('Read from').locator('option')).toHaveText(['JSON path', 'XML element', 'Response header', 'Variable']);
+  await expect(v.getByLabel('Value from')).toHaveValue('response');
+
+  // Choosing Variable while "Value from" is Response explains why and asks; Cancel keeps everything as it was.
+  await v.getByLabel('Read from').selectOption('variable');
+  let ask = page.getByRole('dialog', { name: 'Variable is read from the request' });
+  await expect(ask).toContainText('but “Value from” is Response');
+  await axe(page, 'variable needs the request');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(v.getByLabel('Read from')).toHaveValue('jsonPath');
+  await expect(v.getByLabel('Value from')).toHaveValue('response');
+  // Confirming switches "Value from" to Request.
+  await v.getByLabel('Read from').selectOption('variable');
+  await page.getByRole('dialog', { name: 'Variable is read from the request' }).getByRole('button', { name: 'Switch to Request' }).click();
+  await expect(v.getByLabel('Read from')).toHaveValue('variable');
+  await expect(v.getByLabel('Value from')).toHaveValue('request');
+  await expect(v.getByLabel('Request variable').locator('option')).toHaveText(['— variable —', '${acctNo}']);
+  await v.getByLabel('Request variable').selectOption('acctNo');
+
+  // Switching "Value from" to Response while Variable is chosen asks too; Cancel keeps Request and Variable.
+  await v.getByLabel('Value from').selectOption('response');
+  ask = page.getByRole('dialog', { name: 'Variable can only be read from the request' });
+  await expect(ask).toContainText('cannot be used with “Value from: Response”');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(v.getByLabel('Value from')).toHaveValue('request');
+  await expect(v.getByLabel('Read from')).toHaveValue('variable');
+  await expect(v.getByLabel('Request variable')).toHaveValue('acctNo');
+
+  // Confirming on a second variable switches to Response and clears Variable from "Read from".
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  const v2 = page.getByRole('group', { name: 'Variable 2' });
+  await v2.getByLabel('From step').selectOption({ index: 1 });
+  await pickVariableCase(v2, 'Balance by number');
+  await v2.getByLabel('Read from').selectOption('variable');
+  await page.getByRole('dialog', { name: 'Variable is read from the request' }).getByRole('button', { name: 'Switch to Request' }).click();
+  await v2.getByLabel('Value from').selectOption('response');
+  await page.getByRole('dialog', { name: 'Variable can only be read from the request' }).getByRole('button', { name: 'Switch to Response' }).click();
+  await expect(v2.getByLabel('Value from')).toHaveValue('response');
+  await expect(v2.getByLabel('Read from')).toHaveValue('xmlElement');
+  await v2.getByRole('button', { name: /^Remove variable / }).click();
+  await axe(page, 'variable read from a request variable');
+
+  // ${sameNo} is passed from step 1, so test data only gives ${acctNo}.
+  const wfId = ((await page.getByLabel('Workflow id').textContent()) ?? '').trim();
+  const panel = page.getByRole('region', { name: 'Test data' });
+  const tcId = await layoutId(panel, 'Balance by number');
+  await queueOpen(page, 'variable source data.json', { [wfId]: { [tcId]: ['1001'] } });
+  await panel.getByRole('button', { name: '⬆ Upload test data…' }).click();
+  await expect(panel).toContainText('✓ Mapped');
+  await saveNextAs(page, 'Variable source flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'Variable source flow.json'))!;
+  expect(saved.variables).toHaveLength(1);
+  expect(saved.variables[0]).toMatchObject({ name: 'sameNo', from: 'request', source: 'variable', path: 'acctNo' });
+  // The server refuses Variable with Response, and a variable the request does not have.
+  for (const [patch, message] of [[{ from: 'response' }, '“Value from” must be “Request”'], [{ path: 'nope' }, 'has no ${nope} variable']] as const) {
+    const bad = await request.post('/api/workflows/validate', { headers: MUTATE, data: { workflow: { ...saved, variables: [{ ...saved.variables[0], ...patch }] } } });
+    expect(bad.status()).toBe(400);
+    expect(await bad.text()).toContain(message);
+  }
+
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  const sched = await runListNow(page, 'Variable source run', false);
+  await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
+  const run = await latestRun(request);
+  expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+});
+
+test('workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const soapFile: TestCaseFile = { schemaVersion: 1, name: 'SOAP flow', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids) };
+  await newWorkflow(page, 'Edit steps flow', [[SOAP_SERVICE, 'SOAP flow', soapFile], [REST_SERVICE, 'WF account', restAccountFile(ids)]]);
+  await page.getByLabel('Description (optional)').fill('Checks every step control');
+  const step1 = page.getByRole('listitem', { name: 'Step 1' });
+  const step2 = page.getByRole('listitem', { name: 'Step 2' });
+  await expect(step1.getByRole('button', { name: 'Move step 1 up' })).toBeDisabled();
+  await expect(step2.getByRole('button', { name: 'Move step 2 down' })).toBeDisabled();
+  await expect(step1.getByRole('group', { name: /Test cases \(\d+ of 8 selected\)/ })).toBeVisible();
+  await step1.getByRole('button', { name: 'Select all' }).click();
+  await expect(step1.getByRole('group', { name: 'Test cases (8 of 8 selected)' })).toBeVisible();
+  await step1.getByRole('button', { name: 'Select none' }).click();
+  await expect(step1.getByRole('group', { name: 'Test cases (0 of 8 selected)' })).toBeVisible();
+  await step1.getByLabel('Step 1: include A Login').check();
+
+  // A variable taken from step 1 (SOAP login).
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  const v1 = page.getByRole('group', { name: 'Variable 1' });
+  await v1.getByLabel('Name').fill('bearer');
+  await v1.getByLabel('From step').selectOption({ index: 1 });
+  await pickVariableCase(v1, 'A Login');
+  await v1.getByLabel('Read from').selectOption('xmlElement');
+  await v1.getByLabel('XML element').fill('SessionToken');
+
+  // Reorder: step 2 moves up and back down.
+  await step2.getByRole('button', { name: 'Move step 2 up' }).click();
+  await expect(step1).toContainText('WF account');
+  await expect(step2).toContainText('SOAP flow');
+  await expect(v1.getByLabel('From step').locator('option:checked')).toHaveText(/Step 2 · /);
+  await axe(page, 'workflow steps reordered');
+  await step1.getByRole('button', { name: 'Move step 1 down' }).click();
+  await expect(step1).toContainText('SOAP flow');
+  await expect(step2).toContainText('WF account');
+
+  // Choosing another service clears the step's test cases; a file is then loaded again, and can be replaced.
+  await step2.getByLabel('Service').selectOption({ label: SOAP_SERVICE });
+  await expect(step2).toContainText('none loaded');
+  await step2.getByLabel('Service').selectOption({ label: REST_SERVICE });
+  await queueOpen(page, 'WF account.json', restAccountFile(ids));
+  await step2.getByRole('button', { name: 'Load test-case file for step 2…' }).click();
+  await expect(step2).toContainText('WF account');
+  await queueOpen(page, 'WF account v2.json', { ...restAccountFile(ids), name: 'WF account v2' });
+  await step2.getByRole('button', { name: 'Replace file of step 2…' }).click();
+  await expect(step2).toContainText('WF account v2');
+  await expect(page.getByRole('status').first()).toContainText('Step 2: loaded 1 test case(s) from “WF account v2.json”');
+
+  // A second variable is added and removed again.
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  await expect(page.getByRole('group', { name: /^Variable \d$/ })).toHaveCount(2);
+  await page.getByRole('group', { name: 'Variable 2' }).getByRole('button', { name: /^Remove variable / }).click();
+  await expect(page.getByRole('group', { name: /^Variable \d$/ })).toHaveCount(1);
+  await axe(page, 'workflow step editing');
+
+  // Removing step 1 asks first and also removes the variable taken from it.
+  await step1.getByRole('button', { name: 'Remove step 1' }).click();
+  const ask = page.getByRole('dialog', { name: 'Remove step 1?' });
+  await expect(ask).toContainText('bearer');
+  await ask.getByRole('button', { name: 'Remove step', exact: true }).click();
+  await expect(page.getByRole('listitem', { name: /^Step \d$/ })).toHaveCount(1);
+  await expect(step1).toContainText('WF account v2');
+  await expect(page.getByRole('group', { name: /^Variable \d$/ })).toHaveCount(0);
+  await expect(page.locator('.file-status')).toContainText('1 step(s)');
+
+  await saveNextAs(page, 'Edit steps flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'Edit steps flow.json'))!;
+  expect(saved).toMatchObject({ name: 'Edit steps flow', description: 'Checks every step control', variables: [] });
+  expect(saved.steps.map((s) => s.testCaseFile)).toEqual(['WF account v2']);
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  const sched = await runListNow(page, 'Edited steps');
+  // With the login step and its variable gone, ${bearer} is no longer passed in, so the case is blocked with a clear reason.
+  await expect(sched.getByRole('row').nth(1)).toContainText('0 passed, 0 failed, 0 errors, 1 blocked');
+  const run = await latestRun(request);
+  expect(run.results[0].reason).toContain('Unresolved variable(s): bearer');
+});
+
 test('users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity', async ({ page, browser, baseURL }) => {
   await go(page, 'admin');
   const form = page.getByRole('region', { name: 'Add a user' });
   await form.getByLabel('User name').fill('tester');
-  await form.getByLabel('Temporary password').fill('tester-temp-1');
+  await form.getByLabel('Temporary password').fill('Temp-Entry-58');
   await form.getByRole('button', { name: 'Add user' }).click();
   await expect(page.getByRole('status').first()).toContainText('User “tester” created');
   await expect(page.getByRole('row').filter({ hasText: 'tester' })).toContainText('Password change pending');
@@ -1287,12 +2200,12 @@ test('users: sign-in, an admin-created user replaces the temporary password and 
     await p2.getByLabel('Password').fill('wrong-password');
     await p2.getByRole('button', { name: 'Sign in' }).click();
     await expect(p2.getByRole('alert')).toContainText('incorrect');
-    await p2.getByLabel('Password').fill('tester-temp-1');
+    await p2.getByLabel('Password').fill('Temp-Entry-58');
     await p2.getByRole('button', { name: 'Sign in' }).click();
     await expect(p2.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
-    await p2.getByLabel('Temporary password').fill('tester-temp-1');
-    await p2.getByLabel('New password', { exact: true }).fill('tester-own-1');
-    await p2.getByLabel('Repeat new password').fill('tester-own-1');
+    await p2.getByLabel('Temporary password').fill('Temp-Entry-58');
+    await p2.getByLabel('New password', { exact: true }).fill('Own-Phrase-92');
+    await p2.getByLabel('Repeat new password').fill('Own-Phrase-92');
     await p2.getByRole('button', { name: 'Change password' }).click();
     await expect(p2.getByRole('heading', { level: 1 })).toHaveText('Welcome to Service Test Studio');
     await expect(p2.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Administration/ })).toHaveCount(0);

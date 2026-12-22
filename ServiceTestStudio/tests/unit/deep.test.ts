@@ -14,6 +14,7 @@ process.env.STS_WORKSPACE_ROOT = path.join(here, '..', '..');
 const { parseSoapUiProject } = await import('../../server/lib/soapui.ts');
 const { generate, generateFromFile, searchClasses } = await import('../../server/lib/generator.ts');
 const { buildSample, contradictory } = await import('../../server/lib/sampleData.ts');
+const { runAs, DEFAULT_CLASS_PATTERNS } = await import('../../server/lib/context.ts');
 
 type Service = ReturnType<typeof parseSoapUiProject>['project']['services'][number];
 type Result = Awaited<ReturnType<typeof generate>>[number];
@@ -104,16 +105,22 @@ describe('Deep code analysis (fixtures)', () => {
     assert.ok(r.candidates.some((c) => c.assertions.some((a) => a.expected === '401')), 'AuthorizationFailedException → 401');
   });
 
-  it('accepts full paths to source folders outside the workspace (studio installed outside the repo)', async () => {
+  it('accepts a codebase outside the workspace (studio installed outside the repo), and nothing outside the codebase', async () => {
     const outside = mkdtempSync(path.join(os.tmpdir(), 'sts-outside-'));
     try {
       cpSync(path.join(here, '..', 'fixtures', 'src'), outside, { recursive: true });
-      const found = await searchClasses({ folder: `"${outside}"`, nameFragment: 'Balance' });
-      assert.equal(found.matches.length, 1);
-      assert.equal(found.matches[0].file, path.join(outside, 'com', 'example', 'processor', 'GetBalanceProcessor.java').split(path.sep).join('/'));
-      const r = await generateFromFile(soap, op(soap, 'GetBalance'), found.matches[0].file);
-      assert.equal(r.state, 'generated');
-      assert.ok(r.candidates.some((c) => /AccountId length < 4/.test(c.name)), 'helper class beside the outside file is followed');
+      await runAs({ userId: 'u', codebaseDir: outside, patterns: DEFAULT_CLASS_PATTERNS }, async () => {
+        const found = await searchClasses({ folder: `"${outside}"`, nameFragment: 'Balance' });
+        assert.equal(found.matches.length, 1);
+        assert.equal(found.matches[0].file, 'com/example/processor/GetBalanceProcessor.java', 'shown relative to the codebase directory');
+        const r = await generateFromFile(soap, op(soap, 'GetBalance'), found.matches[0].file);
+        assert.equal(r.state, 'generated');
+        assert.ok(r.candidates.some((c) => /AccountId length < 4/.test(c.name)), 'helper class beside the outside file is followed');
+        // Other folders of the server (e.g. another user's code) cannot be searched or read.
+        await assert.rejects(searchClasses({ folder: path.join(here, '..', 'fixtures', 'src'), nameFragment: 'Balance' }), /outside your codebase directory/);
+        await assert.rejects(generateFromFile(soap, op(soap, 'GetBalance'), path.join(here, '..', 'fixtures', 'src', 'com', 'example', 'processor', 'GetBalanceProcessor.java')), /outside your codebase directory/);
+        await assert.rejects(searchClasses({ folder: os.tmpdir(), nameFragment: 'Balance' }), /outside your codebase directory/);
+      });
       await assert.rejects(searchClasses({ folder: '../../..', nameFragment: 'Balance' }), /outside the workspace folder/);
     } finally {
       rmSync(outside, { recursive: true, force: true });

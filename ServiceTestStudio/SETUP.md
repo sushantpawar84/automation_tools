@@ -136,17 +136,23 @@ The defaults work for most setups. All settings are environment variables. Set t
 | `STS_DATA_DIR` | `./data` | Folder of the database file `sts.db` that holds users, sessions and all users' data. |
 | `STS_SESSION_HOURS` | `12` | Users are signed out after this many hours without activity. |
 | `STS_SECURE_COOKIES` | `false` | Set to `true` when users reach the studio over HTTPS (e.g. behind a TLS reverse proxy). |
-| `STS_ALLOWED_HOSTS` | `*` (all hosts and IP addresses) | Set only to restrict the hosts the studio may call for WSDLs and test runs. Use comma-separated `host`, `host:port` or `*.domain` entries, e.g. `*.example.com,10.1.2.3:8443`. |
+| `STS_ALLOWED_HOSTS` | `*` (all hosts) | Set only to restrict the hosts the studio may call for WSDLs and test runs. Use comma-separated `host`, `host:port` or `*.domain` entries, e.g. `*.example.com,10.1.2.3:8443`. Loopback (`127.0.0.1`, `localhost`), link-local/cloud-metadata (`169.254.x.x`) and multicast addresses are never called unless that exact host is listed (e.g. a service on this machine: `127.0.0.1:8080`). |
+| `STS_BLOCK_PRIVATE_NETWORKS` | `false` | Set to `true` to also refuse private network addresses (10.x, 172.16–31.x, 192.168.x) unless the exact host is listed in `STS_ALLOWED_HOSTS`. |
+| `STS_ENV_VARIABLES` | *(none)* | Server environment variables that environments may read with `env:NAME`, e.g. `QA_SVC_PASSWORD,QA_SECRET_*`. No other server variable can be read. |
+| `STS_ADMIN_PASSWORD` | *(random)* | One-time password of the first administrator; without it a random one is printed once at the first start. |
+| `STS_CODEBASE_ROOTS` | *(empty)* | Extra folders in which non-administrators may link their codebase directory (besides `STS_WORKSPACE_ROOT` and `STS_SOURCE_ROOTS`). |
+| `STS_SESSION_MAX_HOURS` | `72` | A sign-in session ends after this many hours however active it is. |
 | `STS_SOURCE_ROOTS` | *(empty)* | Optional. Pre-links Java source folders (`;`-separated) for every user who has not linked their own codebase directory, so they can skip that step. A directory a user links takes precedence for that user. |
 | `STS_WORKSPACE_ROOT` | `..` (the folder that contains the studio) | Base for relative paths while no codebase directory is linked, and the limit for `STS_RESTRICT_FOLDERS`. Once a directory is linked, relative folders typed in *Find the class* are resolved against it. |
-| `STS_RESTRICT_FOLDERS` | `false` | Set to `true` to reject full paths outside `STS_WORKSPACE_ROOT` in *Find the class* and as the codebase directory. |
+| `STS_RESTRICT_FOLDERS` | *(non-admins)* | By default non-administrators can link a codebase directory only inside `STS_CODEBASE_ROOTS`, `STS_WORKSPACE_ROOT` or `STS_SOURCE_ROOTS`; `1` applies this to administrators too, `0` lifts it. *Find the class* always stays inside the user's own codebase directory. |
 | `STS_REQUEST_TIMEOUT_MS` | `30000` | Per-request timeout for test runs. |
 | `STS_MAX_RESPONSE_BYTES` / `STS_MAX_IMPORT_BYTES` | 5 MB / 15 MB | Size limits for responses and imported files. |
 | `NODE_USE_SYSTEM_CA` | *(unset)* | Set to `1` if the services you test use certificates from a corporate CA in the Windows certificate store. |
 
-Secrets used by tests (passwords, tokens) belong in environment variables as well. Reference them in an
-environment as `env:NAME` (see [Moving your data](#moving-your-data)). These variables are read on the server, so all
-users of one server share them.
+Secrets used by tests (passwords, tokens) belong in environment variables as well. Allow them with
+`STS_ENV_VARIABLES` and reference them in an environment as `env:NAME` (see [Moving your data](#moving-your-data)).
+These variables are read on the server, so all users of one server share them; variables that are not allowed (such as
+the studio's own `STS_*` settings) can never be read.
 
 ---
 
@@ -160,8 +166,11 @@ npm start              # → http://127.0.0.1:4173
 On the very first start the console shows:
 
 ```text
-Created the default administrator "admin" with the one-time password "admin". Sign in and change it.
+Created the administrator "admin". One-time password: Xy3…(random)
+Sign in and change it now; it is shown only once.
 ```
+
+Copy that password: it is printed only once (set `STS_ADMIN_PASSWORD` before the first start to choose it yourself).
 
 Leave the terminal open while the studio is in use. Stop it with **Ctrl+C**.
 
@@ -186,8 +195,9 @@ npm start
 ## Step 6 – First sign-in and user setup
 
 1. Open <http://127.0.0.1:4173> (or `http://<server-name>:4173` from another machine).
-2. Sign in with user name **`admin`** and the one-time password **`admin`**.
-3. You are asked to **choose a new password** (at least 8 characters). The default password stops working after this.
+2. Sign in with user name **`admin`** and the one-time password printed on the console at the first start.
+3. You are asked to **choose a new password** (at least 10 characters, not containing the user name, not a common
+   password). The one-time password stops working after this.
 4. Open **Administration** and add the people who will use the studio:
    * enter a **user name**, an optional **display name**, the **role** and a **temporary password**, then click *Add user*;
    * **User**: works only on their own code settings, environments, projects and reports (test cases and workflows are files on their own computer);
@@ -229,7 +239,8 @@ Each user does this once after signing in. The settings are personal: other user
 4. To change the naming later, edit it on the **Environments** page and click *Save class naming*. To use a different
    folder, click *Delink codebase directory* there and link the new one.
 5. On the **Environments** page, add an environment (e.g. `QA`) with each service's endpoint URL and any
-   variables. Use `env:NAME` for secrets, so the value is read from the server's environment variable `NAME` and never shown.
+   variables. Use `env:NAME` for secrets (the administrator allows `NAME` with `STS_ENV_VARIABLES`), so the value is
+   read from the server's environment variable `NAME` and never shown.
 
 ---
 

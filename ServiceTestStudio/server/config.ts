@@ -30,17 +30,32 @@ export const config = {
   host: process.env.STS_HOST ?? '0.0.0.0',
   dataDir: path.resolve(projectRoot, process.env.STS_DATA_DIR ?? 'data'),
   distDir: path.resolve(projectRoot, 'dist'),
-  /** Hosts the studio may call; `*` (the default) allows every domain and IP address. */
+  /** Hosts the studio may call; `*` (the default) allows every domain and IP address except loopback/link-local/metadata addresses. */
   allowedHosts: list(process.env.STS_ALLOWED_HOSTS, ['*']).map((h) => h.toLowerCase()),
+  /** Also refuse private network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) unless a host is listed by name. */
+  blockPrivateNetworks: /^(1|true|yes)$/i.test(process.env.STS_BLOCK_PRIVATE_NETWORKS ?? ''),
+  /**
+   * Server environment variables that environments may read with `env:NAME` (names, or prefixes ending in `*`).
+   * Empty by default: no server variable can be read until an administrator allows it.
+   */
+  envVariables: list(process.env.STS_ENV_VARIABLES, []),
   envSourceRoots,
   /** Folder that STS_RESTRICT_FOLDERS limits paths to, and the base for relative paths while no codebase is linked. */
   baseWorkspaceRoot,
-  restrictFolders: /^(1|true|yes)$/i.test(process.env.STS_RESTRICT_FOLDERS ?? ''),
+  /**
+   * Folders non-administrators may link as their codebase: only inside STS_CODEBASE_ROOTS, STS_WORKSPACE_ROOT and
+   * STS_SOURCE_ROOTS (on by default; STS_RESTRICT_FOLDERS=1 applies it to administrators too, =0 turns it off).
+   */
+  restrictFolders: !/^(0|false|no)$/i.test(process.env.STS_RESTRICT_FOLDERS ?? ''),
+  restrictFoldersForAdmins: /^(1|true|yes)$/i.test(process.env.STS_RESTRICT_FOLDERS ?? ''),
+  codebaseRoots: list(process.env.STS_CODEBASE_ROOTS, []).map((r) => path.resolve(projectRoot, r)),
   requestTimeoutMs: int(process.env.STS_REQUEST_TIMEOUT_MS, 30_000),
   maxResponseBytes: int(process.env.STS_MAX_RESPONSE_BYTES, 5 * 1024 * 1024),
   maxImportBytes: int(process.env.STS_MAX_IMPORT_BYTES, 15 * 1024 * 1024),
   /** Idle time after which a login session expires. */
   sessionHours: int(process.env.STS_SESSION_HOURS, 12),
+  /** Longest a session can last, however active it is; the user then signs in again. */
+  sessionMaxHours: int(process.env.STS_SESSION_MAX_HOURS, 72),
   /** Set when the studio is served over HTTPS (e.g. behind a TLS proxy) so the session cookie is marked Secure. */
   secureCookies: /^(1|true|yes)$/i.test(process.env.STS_SECURE_COOKIES ?? ''),
   version: '0.2.0',

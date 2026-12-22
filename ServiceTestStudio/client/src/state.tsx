@@ -1,8 +1,10 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppInfo, Environment, Project, Service, TestCase, Workflow } from '../../shared/types.ts';
+import type { AppInfo, Environment, Project, Service, TestCase, TestDataFile, Workflow } from '../../shared/types.ts';
+import { numberTestCases, numberWorkflowSteps, WORKFLOW_ID } from '../../shared/ids.ts';
 import { api, newId } from './api.ts';
 import type { FileHandle } from './fileSave.ts';
+import { createIdAllocator } from './ids.ts';
 
 export type Page = 'home' | 'projects' | 'services' | 'testcases' | 'generate' | 'run' | 'workflows' | 'runworkflow' | 'reports' | 'environments' | 'account' | 'admin';
 
@@ -55,7 +57,23 @@ export interface StudioLibrary {
   current?: string;
   sets: Record<string, WorkingSet>;
   items: LibraryItem[];
+  /** Test data uploaded on the Run tests page, per test-case set (see testDataKey); kept until removed or sign-out. */
+  testData?: Record<string, TestDataFile>;
+  /** Workflows opened or saved in this session, newest first. */
+  workflows?: LibraryWorkflow[];
 }
+
+/** A workflow as last opened from or saved to a file in this session. */
+export interface LibraryWorkflow {
+  id: string;
+  name: string;
+  fileName?: string;
+  workflow: Workflow;
+  savedAt: string;
+}
+
+/** Key of the test data of a test-case set: its Studio Library item, or its service while it is not in the library. */
+export const testDataKey = (w: Pick<WorkingSet, 'libraryId' | 'serviceId'>) => (w.libraryId ? `lib:${w.libraryId}` : `svc:${w.serviceId ?? ''}`);
 
 export const LIBRARY_PREFIX = 'sts.library.';
 
@@ -65,18 +83,19 @@ function loadLibrary(key: string): StudioLibrary {
   try {
     const raw = window.sessionStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as StudioLibrary) : undefined;
-    if (parsed && typeof parsed === 'object' && parsed.sets && typeof parsed.sets === 'object') return { ...parsed, items: Array.isArray(parsed.items) ? parsed.items : [] };
+    if (parsed && typeof parsed === 'object' && parsed.sets && typeof parsed.sets === 'object')
+      return { ...parsed, items: Array.isArray(parsed.items) ? parsed.items : [], testData: parsed.testData && typeof parsed.testData === 'object' ? parsed.testData : {}, workflows: Array.isArray(parsed.workflows) ? parsed.workflows : [] };
   } catch {
     // Unreadable storage starts an empty library.
   }
-  return { sets: {}, items: [] };
+  return { sets: {}, items: [], testData: {}, workflows: [] };
 }
 
 function storeLibrary(key: string, lib: StudioLibrary): void {
   // File handles cannot be stored; after a reload Save asks for the location again.
   const sets = Object.fromEntries(Object.entries(lib.sets).filter(([, w]) => worthKeeping(w)).map(([id, w]) => [id, { ...w, handle: undefined }]));
   try {
-    window.sessionStorage.setItem(key, JSON.stringify({ current: lib.current, sets, items: lib.items }));
+    window.sessionStorage.setItem(key, JSON.stringify({ current: lib.current, sets, items: lib.items, testData: lib.testData, workflows: lib.workflows }));
   } catch {
     // Storage full or disabled: the library still works in memory for this page.
   }
@@ -139,8 +158,20 @@ interface AppState {
   removeLibraryItem: (id: string) => void;
   /** Number of services whose open cases have changes not saved to a file. */
   unsavedCount: number;
+  /** Test data kept for a test-case set (key from testDataKey); undefined removes it. */
+  setTestData: (key: string, data: TestDataFile | undefined) => void;
+  /** Adds or updates a workflow in the session's workflow list (after it was opened or saved). */
+  rememberWorkflow: (w: Workflow, fileName?: string) => void;
+  removeLibraryWorkflow: (id: string) => void;
+  /** The environment pre-selected on the run pages. */
+  defaultEnvironmentId?: string;
+  /** Makes an environment the default (or clears the default with ''); saved for the user right away. */
+  setDefaultEnvironment: (id: string) => Promise<void>;
   openWorkflow?: OpenWorkflow;
+  /** Sets the open workflow; it gets a workflow id (WF001, …) and its cases unique test-case ids when they lack them. */
   setOpenWorkflow: (w: OpenWorkflow | undefined | ((prev: OpenWorkflow | undefined) => OpenWorkflow | undefined)) => void;
+  /** Gives cases without a unique test-case id (TC001, …) a new one that no other open case uses. */
+  numberCases: (cases: TestCase[]) => TestCase[];
   notices: Notice[];
   notify: (kind: Notice['kind'], text: string) => void;
   dismiss: (id: number) => void;
@@ -166,10 +197,52 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
   const [projects, setProjects] = useState<Project[]>([]);
   const [environments, setEnvironments] = useState<Environment[]>([]);
   const [library, setLibrary] = useState<StudioLibrary>(() => loadLibrary(libraryKey));
-  const [openWorkflow, setOpenWorkflow] = useState<OpenWorkflow>();
+  const [openWorkflow, setOpenWorkflowRaw] = useState<OpenWorkflow>();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [dialog, setDialog] = useState<DialogRequest>();
   const noticeId = useRef(0);
+  const allocate = useMemo(() => createIdAllocator(libraryKey.slice(LIBRARY_PREFIX.length)), [libraryKey]);
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+  const openWorkflowRef = useRef(openWorkflow);
+  openWorkflowRef.current = openWorkflow;
+
+  /** Test-case ids used anywhere in the Studio Library and the open workflow. */
+  const usedCaseIds = useCallback((lib: StudioLibrary): string[] => [
+    ...Object.values(lib.sets).flatMap((w) => w.cases.map((c) => c.testCaseId ?? '')),
+    ...lib.items.flatMap((i) => i.cases.map((c) => c.testCaseId ?? '')),
+    ...(openWorkflowRef.current?.workflow.steps.flatMap((s) => s.cases.map((c) => c.testCaseId ?? '')) ?? []),
+  ], []);
+  const numberIn = useCallback((lib: StudioLibrary, cases: TestCase[]) => {
+    const taken = [...usedCaseIds(lib), ...cases.map((c) => c.testCaseId ?? '')];
+    return numberTestCases(cases, () => {
+      const id = allocate('TC', taken);
+      taken.push(id);
+      return id;
+    });
+  }, [allocate, usedCaseIds]);
+  const numberCases = useCallback((cases: TestCase[]) => numberIn(libraryRef.current, cases), [numberIn]);
+
+  const setOpenWorkflow = useCallback(
+    (w: OpenWorkflow | undefined | ((prev: OpenWorkflow | undefined) => OpenWorkflow | undefined)) =>
+      setOpenWorkflowRaw((prev) => {
+        const next = typeof w === 'function' ? w(prev) : w;
+        if (!next) return next;
+        const wf = next.workflow;
+        const taken = [...usedCaseIds(libraryRef.current), ...wf.steps.flatMap((s) => s.cases.map((c) => c.testCaseId ?? ''))];
+        const steps = numberWorkflowSteps(wf.steps, () => {
+          const id = allocate('TC', taken);
+          taken.push(id);
+          return id;
+        });
+        const id = WORKFLOW_ID.test(wf.id) ? wf.id : allocate('WF', [prev?.workflow.id]);
+        if (steps === wf.steps && id === wf.id) return next;
+        const fixed = { ...wf, id, steps };
+        // A workflow that was just opened or created stays "saved": the ids are written with the next save.
+        return { ...next, workflow: fixed, saved: next.saved === JSON.stringify(wf) ? JSON.stringify(fixed) : next.saved };
+      }),
+    [allocate, usedCaseIds],
+  );
 
   useEffect(() => storeLibrary(libraryKey, library), [libraryKey, library]);
   const working = useMemo<WorkingSet>(
@@ -275,12 +348,18 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
     (w: WorkingSet | ((prev: WorkingSet) => WorkingSet)) =>
       setLibrary((lib) => {
         const prev = lib.current ? lib.sets[lib.current] ?? { serviceId: lib.current, cases: [], dirty: false } : { cases: [], dirty: false };
-        const next = typeof w === 'function' ? w(prev) : w;
+        let next = typeof w === 'function' ? w(prev) : w;
         const id = next.serviceId ?? lib.current;
         if (!id) return lib;
+        const cases = numberIn(lib, next.cases);
+        if (cases !== next.cases) {
+          const assigned = new Map(cases.map((c) => [c.id, c.testCaseId]));
+          const baseline = next.baseline === next.cases ? cases : next.baseline?.map((b) => (b.testCaseId ? b : { ...b, testCaseId: assigned.get(b.id) }));
+          next = { ...next, cases, baseline };
+        }
         return { ...lib, current: id, sets: { ...lib.sets, [id]: { ...next, serviceId: id } } };
       }),
-    [],
+    [numberIn],
   );
   const updateCases = useCallback((fn: (cases: TestCase[]) => TestCase[]) => setWorking((w) => ({ ...w, cases: fn(w.cases), dirty: true })), [setWorking]);
   const selectService = useCallback((serviceId: string) => setLibrary((lib) => (lib.current === serviceId ? lib : { ...lib, current: serviceId })), []);
@@ -311,8 +390,55 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
         ...lib,
         items: lib.items.filter((i) => i.id !== id),
         sets: Object.fromEntries(Object.entries(lib.sets).map(([k, w]) => [k, w.libraryId === id ? { ...w, libraryId: undefined } : w])),
+        testData: Object.fromEntries(Object.entries(lib.testData ?? {}).filter(([k]) => k !== `lib:${id}`)),
       })),
     [],
+  );
+  const setTestData = useCallback(
+    (key: string, data: TestDataFile | undefined) =>
+      setLibrary((lib) => {
+        const testData = { ...(lib.testData ?? {}) };
+        if (data) testData[key] = data;
+        else delete testData[key];
+        return { ...lib, testData };
+      }),
+    [],
+  );
+  const rememberWorkflow = useCallback(
+    (w: Workflow, fileName?: string) =>
+      setLibrary((lib) => {
+        const entry: LibraryWorkflow = { id: w.id, name: w.name, fileName, workflow: w, savedAt: new Date().toISOString() };
+        return { ...lib, workflows: [entry, ...(lib.workflows ?? []).filter((x) => x.id !== w.id)] };
+      }),
+    [],
+  );
+  const removeLibraryWorkflow = useCallback((id: string) => setLibrary((lib) => ({ ...lib, workflows: (lib.workflows ?? []).filter((x) => x.id !== id) })), []);
+  const defaultEnvironmentId = environments.find((e) => e.isDefault)?.id;
+  // A workflow opened from or saved to a file is listed in the session's saved workflows (as saved). Only a new open
+  // or save adds it, so a workflow the user removed from the list stays removed even while it is open.
+  const listedVersion = useRef('');
+  useEffect(() => {
+    if (!openWorkflow?.fileName || !openWorkflow.saved || workflowDirty(openWorkflow)) return;
+    const version = `${openWorkflow.fileName}\n${openWorkflow.saved}`;
+    if (version === listedVersion.current) return;
+    listedVersion.current = version;
+    const w = JSON.parse(openWorkflow.saved) as Workflow;
+    if (!w.id) return;
+    const known = libraryRef.current.workflows?.find((x) => x.id === w.id);
+    if (known && known.fileName === openWorkflow.fileName && JSON.stringify(known.workflow) === openWorkflow.saved) return;
+    rememberWorkflow(w, openWorkflow.fileName);
+  }, [openWorkflow, rememberWorkflow]);
+  const setDefaultEnvironment = useCallback(
+    async (id: string) => {
+      try {
+        setEnvironments(await api.put<Environment[]>('/api/environments/default', { id }));
+        const name = environments.find((e) => e.id === id)?.name;
+        notify('success', id ? `“${name ?? id}” is now the default environment.` : 'No environment is the default any more.');
+      } catch (e) {
+        notify('error', (e as Error).message);
+      }
+    },
+    [environments, notify],
   );
 
   const value: AppState = {
@@ -336,8 +462,14 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
     openLibraryItem,
     removeLibraryItem,
     unsavedCount,
+    setTestData,
+    rememberWorkflow,
+    removeLibraryWorkflow,
+    defaultEnvironmentId,
+    setDefaultEnvironment,
     openWorkflow,
     setOpenWorkflow,
+    numberCases,
     notices,
     notify,
     dismiss,

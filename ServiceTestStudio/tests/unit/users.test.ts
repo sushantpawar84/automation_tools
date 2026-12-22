@@ -12,6 +12,7 @@ const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sts-users-'));
 // Must be set before the server config is imported.
 process.env.STS_DATA_DIR = dataDir;
 process.env.STS_SOURCE_ROOTS = path.join(here, '..', 'fixtures', 'src');
+process.env.STS_ADMIN_PASSWORD = 'first-Login-417';
 
 const { createApp } = await import('../../server/app.ts');
 const { ensureDefaultAdmin } = await import('../../server/lib/auth.ts');
@@ -71,18 +72,18 @@ describe('Users, roles and per-user data', () => {
   it('requires sign-in and forces the default admin to replace the one-time password', async () => {
     assert.equal((await admin.call('GET', '/api/projects')).status, 401);
     assert.equal((await admin.login('admin', 'wrong-password')).status, 401);
-    const first = await admin.login('admin', 'admin');
+    const first = await admin.login('admin', 'first-Login-417');
     assert.equal(first.status, 200);
     assert.equal(first.data.user.mustChangePassword, true);
     const blocked = await admin.call('GET', '/api/projects');
     assert.equal(blocked.status, 403);
     assert.equal(blocked.data.details.reason, 'passwordChange');
-    assert.equal((await admin.call('POST', '/api/auth/password', { currentPassword: 'admin', newPassword: 'short' })).status, 400);
-    const changed = await admin.call('POST', '/api/auth/password', { currentPassword: 'admin', newPassword: 'Admin-Pass-1' });
+    assert.equal((await admin.call('POST', '/api/auth/password', { currentPassword: 'first-Login-417', newPassword: 'short' })).status, 400);
+    const changed = await admin.call('POST', '/api/auth/password', { currentPassword: 'first-Login-417', newPassword: 'Studio-Key-41' });
     assert.equal(changed.status, 200);
     assert.equal(changed.data.user.mustChangePassword, false);
     assert.equal((await admin.call('GET', '/api/projects')).status, 200);
-    assert.equal((await new Client(base).login('admin', 'admin')).status, 401, 'the default password works only once');
+    assert.equal((await new Client(base).login('admin', 'first-Login-417')).status, 401, 'the default password works only once');
   });
 
   it('lets the admin create users, who must set their own password at first sign-in', async () => {
@@ -93,9 +94,9 @@ describe('Users, roles and per-user data', () => {
     aliceId = a.data.id;
     bobId = b.data.id;
     await alice.login('alice', 'temp-pass-1');
-    await alice.call('POST', '/api/auth/password', { currentPassword: 'temp-pass-1', newPassword: 'alice-pass-1' });
+    await alice.call('POST', '/api/auth/password', { currentPassword: 'temp-pass-1', newPassword: 'Garden-Path-17' });
     await bob.login('bob', 'temp-pass-2');
-    await bob.call('POST', '/api/auth/password', { currentPassword: 'temp-pass-2', newPassword: 'bob-pass-12' });
+    await bob.call('POST', '/api/auth/password', { currentPassword: 'temp-pass-2', newPassword: 'River-Stone-23' });
     assert.equal((await bob.call('GET', '/api/admin/users')).status, 403, 'users cannot manage users');
   });
 

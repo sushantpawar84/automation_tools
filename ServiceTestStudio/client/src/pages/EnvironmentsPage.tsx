@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { Environment } from '../../../shared/types.ts';
 import { api, newId } from '../api.ts';
 import { CodebaseSetup } from '../components/CodebaseSetup.tsx';
-import { Card, Empty, Help } from '../components/ui.tsx';
+import { Badge, Card, Empty, Help } from '../components/ui.tsx';
 import { allowedHostsText, serviceLabel, useApp } from '../state.tsx';
 
 export function EnvironmentsPage() {
-  const { environments, reloadEnvironments, services, info, notify, confirm, codebaseMissing } = useApp();
+  const { environments, reloadEnvironments, services, info, notify, confirm, codebaseMissing, setDefaultEnvironment } = useApp();
   const [draft, setDraft] = useState<Environment[]>(environments);
   const [selectedId, setSelectedId] = useState<string>();
   const lastServer = useRef(environments);
@@ -42,6 +42,13 @@ export function EnvironmentsPage() {
       notify('error', (e as Error).message);
     }
   };
+  /** Saved right away when there are no other edits; otherwise it is part of the next save. */
+  const makeDefault = async () => {
+    if (!env) return;
+    if (!dirty && environments.some((e) => e.id === env.id)) return setDefaultEnvironment(env.id);
+    setDraft((d) => d.map(({ isDefault: _d, ...e }) => (e.id === env.id ? { ...e, isDefault: true } : e)));
+    notify('info', `“${env.name}” becomes the default environment when you save the environments.`);
+  };
 
   return (
     <>
@@ -67,12 +74,19 @@ export function EnvironmentsPage() {
               {draft.map((e) => (
                 <li key={e.id}>
                   <button type="button" className={`tree-item ${env?.id === e.id ? 'selected' : ''}`} aria-current={env?.id === e.id ? 'true' : undefined} onClick={() => setSelectedId(e.id)}>{e.name}</button>
+                  {e.isDefault && <Badge tone="good">★ Default</Badge>}
                 </li>
               ))}
             </ul>
           </Card>
           {env && (
-            <Card title={`Edit: ${env.name}`} id="env-edit-title" actions={<button type="button" className="btn small danger-outline" onClick={() => void remove()}>Delete</button>}>
+            <Card title={`Edit: ${env.name}`} id="env-edit-title" actions={
+              <>
+                {env.isDefault ? <Badge tone="good">★ Default environment</Badge> : <button type="button" className="btn small secondary" onClick={() => void makeDefault()}>★ Set as default</button>}
+                <button type="button" className="btn small danger-outline" onClick={() => void remove()}>Delete</button>
+              </>
+            }>
+              <Help>The <strong>default</strong> environment is pre-selected on the Run tests and Run workflow pages (you can also make one the default there).</Help>
               <div className="field">
                 <label htmlFor="env-name">Name</label>
                 <input id="env-name" value={env.name} onChange={(e) => update({ name: e.target.value })} />

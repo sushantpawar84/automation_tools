@@ -38,3 +38,17 @@ export function runVariables(cases: TestCase[]): RunVariable[] {
   }
   return [...found.values()];
 }
+
+/** Names that enabled cases take from a response (test-case extractions and workflow variables). */
+export function passedVariableNames(cases: Array<Pick<TestCase, 'enabled' | 'extract'>>): Set<string> {
+  return new Set(cases.filter((c) => c.enabled).flatMap((c) => c.extract.map((x) => x.name)));
+}
+
+/**
+ * Variables to ask for when a run starts: those the cases use, except values passed from the response of any case of
+ * the run, whatever its position (they are never asked for and never taken from test data).
+ */
+export function promptVariables(cases: TestCase[]): RunVariable[] {
+  const passed = passedVariableNames(cases);
+  return runVariables(cases).filter((v) => !passed.has(v.name));
+}

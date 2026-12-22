@@ -12,7 +12,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   globalSetup: './tests/e2e/global-setup.ts',
-  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }], ['./tests/e2e/screenshot-reporter.ts']],
   use: {
     baseURL: `http://127.0.0.1:${APP_PORT}`,
     // Signed-in admin session created by global-setup.ts.
@@ -43,6 +43,9 @@ export default defineConfig({
         STS_SOURCE_ROOTS: 'tests/fixtures/src',
         STS_REQUEST_TIMEOUT_MS: '8000',
         E2E_SECRET_TOKEN: 's3cr3t-value',
+        // Server variables environments may read with env:NAME; the fresh administrator's one-time password.
+        STS_ENV_VARIABLES: 'E2E_SECRET_TOKEN',
+        STS_ADMIN_PASSWORD: 'e2e-first-Login-5',
       },
     },
   ],

@@ -1,14 +1,16 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { randomUUID } from 'node:crypto';
-import { applyFields, listFields, randomizeBody } from '../../shared/requestFields.ts';
+import { randomVariableValue } from '../../shared/randomData.ts';
+import { applyFields } from '../../shared/requestFields.ts';
+import { caseVariables } from '../../shared/testData.ts';
 import type { Assertion, AssertionResult, CaseResult, CaseRunOptions, Environment, Run, Service, TestCase } from '../../shared/types.ts';
 import { summarize } from '../../shared/summary.ts';
 import { validateCase } from '../../shared/validation.ts';
-import { SENSITIVE_VARIABLE } from '../../shared/variables.ts';
+import { passedVariableNames, SENSITIVE_VARIABLE } from '../../shared/variables.ts';
 import { safeFetch } from './http.ts';
 import { parseXml, findDescendant, text, elements, localName } from './xml.ts';
 import { currentUserId } from './context.ts';
-import { runs as runStore } from './store.ts';
+import { runs as runStore, ValidationError } from './store.ts';
 import { config } from '../config.ts';
 
 export interface RunRequest {
@@ -26,10 +28,20 @@ export interface RunRequest {
   testDataName?: string;
   /** Service URL chosen on the Run page per service id; replaces the environment's endpoint for this run only. */
   endpointOverrides?: Record<string, string>;
+  /** False when nobody can answer (a workflow started at a set time): "Run time" cases without test data do not pause. */
+  interactive?: boolean;
 }
 
 type InputResolver = (values: Record<string, string> | null) => void;
-const active = new Map<string, { run: Run; controller: AbortController; ownerId: string; input?: InputResolver }>();
+const active = new Map<string, { run: Run; controller: AbortController; ownerId: string; input?: InputResolver; done: Promise<void> }>();
+
+/** Resolves with the finished (and saved) run; undefined when the run is not active for the current user. */
+export async function waitForRun(id: string): Promise<Run | undefined> {
+  const a = active.get(id);
+  if (!a || a.ownerId !== currentUserId()) return undefined;
+  await a.done;
+  return a.run;
+}
 
 const SENSITIVE_HEADER = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|.*token.*|.*secret.*|.*password.*)$/i;
 const SENSITIVE_FIELDS = ['password', 'passwd', 'pwd', 'pin', 'ssn', 'secret', 'token', 'accesstoken', 'apikey', 'passphrase', 'cvv', 'cardnumber', 'accountnumber', 'securityanswer'];
@@ -38,7 +50,8 @@ const VAR_PATTERN = /\$\{(?:#[^#}]*#)?([A-Za-z_][\w.-]*)\}/g;
 /** Masks credentials and common sensitive fields in recorded request/response text. */
 export function maskText(input: string, secrets: string[]): string {
   let out = input;
-  for (const s of secrets) if (s.length >= 3) out = out.split(s).join('****');
+  // Longest first, so a secret that contains another one is masked as a whole.
+  for (const s of [...secrets].sort((a, b) => b.length - a.length)) if (s.length >= 3) out = out.split(s).join('****');
   const fields = SENSITIVE_FIELDS.join('|');
   out = out.replace(new RegExp(`(<(?:[\\w-]+:)?(${fields})\\b[^>]*>)([^<]*)(</)`, 'gi'), (_m, open, _f, value: string, close) => (value.trim() ? `${open}****${close}` : `${open}${value}${close}`));
   out = out.replace(new RegExp(`("(?:${fields})"\\s*:\\s*)"([^"]*)"`, 'gi'), (_m, k) => `${k}"****"`);
@@ -62,9 +75,15 @@ function substitute(input: string, vars: Map<string, string>, missing: Set<strin
   });
 }
 
+/** True when an environment may read the server variable `name` with `env:NAME` (STS_ENV_VARIABLES; studio settings never). */
+export function envVariableAllowed(name: string): boolean {
+  if (/^STS_/i.test(name) && !config.envVariables.some((p) => p.toUpperCase() === name.toUpperCase())) return false;
+  return config.envVariables.some((p) => (p.endsWith('*') ? name.toUpperCase().startsWith(p.slice(0, -1).toUpperCase()) : p.toUpperCase() === name.toUpperCase()));
+}
+
 /**
  * Resolves variables for a run: run-time values override environment values; "env:NAME" values are read from
- * the server process environment. Secrets and sensitive run-time values are collected for masking.
+ * the server process environment when the administrator allows NAME. Secrets and sensitive run-time values are collected for masking.
  */
 function resolveEnvironment(env: Environment | undefined, runtime: Record<string, string> = {}): { vars: Map<string, string>; secrets: string[]; unavailable: Map<string, string> } {
   const vars = new Map<string, string>();
@@ -73,8 +92,10 @@ function resolveEnvironment(env: Environment | undefined, runtime: Record<string
   for (const [k, v] of Object.entries(env?.variables ?? {})) {
     if (Object.hasOwn(runtime, k)) continue;
     if (v.startsWith('env:')) {
-      const value = process.env[v.slice(4)];
-      if (value === undefined) unavailable.set(k, `server environment variable ${v.slice(4)} is not set`);
+      const name = v.slice(4);
+      const value = envVariableAllowed(name) ? process.env[name] : undefined;
+      if (!envVariableAllowed(name)) unavailable.set(k, `the server variable ${name} is not allowed; an administrator can allow it with STS_ENV_VARIABLES`);
+      else if (value === undefined) unavailable.set(k, `server environment variable ${name} is not set`);
       else {
         vars.set(k, value);
         secrets.push(value);
@@ -158,21 +179,27 @@ export function evaluate(a: Assertion, res: { status: number; body: string; dura
   }
 }
 
-function extract(tc: TestCase, res: { body: string; headers: Record<string, string> }, vars: Map<string, string>): string[] {
+/**
+ * Reads the case's extractions that come `from` the request or the response into `vars`; returns the problems.
+ * `requestVars` are the values the case's `${variables}` had in its request (for the `variable` source).
+ */
+function extract(tc: TestCase, msg: { body: string; headers: Record<string, string> }, vars: Map<string, string>, from: 'request' | 'response', requestVars?: ReadonlyMap<string, string>): string[] {
   const problems: string[] = [];
-  for (const x of tc.extract) {
+  const headers = Object.fromEntries(Object.entries(msg.headers).map(([k, v]) => [k.toLowerCase(), v]));
+  for (const x of tc.extract.filter((e) => (e.from ?? 'response') === from)) {
     let value: string | undefined;
-    if (x.source === 'header') value = res.headers[x.path.toLowerCase()];
-    else if (x.source === 'xmlElement') value = xmlElementText(res.body, x.path);
+    if (x.source === 'variable') value = from === 'request' ? requestVars?.get(x.path) : undefined;
+    else if (x.source === 'header') value = headers[x.path.toLowerCase()];
+    else if (x.source === 'xmlElement') value = xmlElementText(msg.body, x.path);
     else {
       try {
-        const v = jsonPath(JSON.parse(res.body), x.path);
+        const v = jsonPath(JSON.parse(msg.body), x.path);
         value = v === undefined ? undefined : typeof v === 'string' ? v : JSON.stringify(v);
       } catch {
         value = undefined;
       }
     }
-    if (value === undefined) problems.push(`Could not extract "${x.name}" from ${x.source} "${x.path}".`);
+    if (value === undefined) problems.push(`Could not extract "${x.name}" from the ${from} (${x.source} "${x.path}").`);
     else vars.set(x.name, value);
   }
   return problems;
@@ -217,7 +244,14 @@ export function findCycles(cases: TestCase[]): Set<string> {
   return inCycle;
 }
 
+/** Runs one user may have in progress at the same time. */
+const MAX_ACTIVE_RUNS_PER_USER = 5;
+
 export function startRun(req: RunRequest): Run {
+  const owner = currentUserId();
+  if ([...active.values()].filter((a) => a.ownerId === owner).length >= MAX_ACTIVE_RUNS_PER_USER) {
+    throw new ValidationError(`You already have ${MAX_ACTIVE_RUNS_PER_USER} runs in progress. Wait until one has finished or cancel one.`);
+  }
   const id = `${new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}-${randomUUID().slice(0, 6)}`;
   const serviceById = new Map(req.services.map((s) => [s.id, s]));
   const results: CaseResult[] = req.cases.map((tc, i) => {
@@ -250,9 +284,11 @@ export function startRun(req: RunRequest): Run {
   };
   const controller = new AbortController();
   const ownerId = currentUserId();
-  active.set(id, { run, controller, ownerId });
+  // Registered before the run starts, so a first case waiting for input can receive it.
+  const entry: { run: Run; controller: AbortController; ownerId: string; input?: InputResolver; done: Promise<void> } = { run, controller, ownerId, done: Promise.resolve() };
+  active.set(id, entry);
   // Persist before removing from memory so status polls never see a gap between the two.
-  void execute(run, req, controller.signal).finally(async () => {
+  entry.done = execute(run, req, controller.signal).finally(async () => {
     await runStore.save(run, ownerId).catch((err) => console.error(`Could not save run ${id}:`, err));
     active.delete(id);
   });
@@ -301,6 +337,8 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
   const started = Date.now();
   const env = resolveEnvironment(req.environment, req.runtimeVariables);
   const vars = new Map(env.vars);
+  // Values the run takes from responses: never filled with random data or asked for.
+  const passed = passedVariableNames(req.cases);
   const cycles = findCycles(req.cases);
   const order = new Map(req.cases.map((c, i) => [c.id, i]));
   const serviceById = new Map(req.services.map((s) => [s.id, s]));
@@ -321,7 +359,7 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     }
     const opt = req.options?.[i];
     if (opt?.skip) {
-      finish('skipped', 'Skipped in the workflow.');
+      finish('skipped', opt.skipReason ?? 'Skipped in the workflow.');
       continue;
     }
     if (signal.aborted) {
@@ -369,36 +407,74 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     }
 
     const missing = new Set<string>();
+    // Values for this case only (test data, random data, data entered at run time); values extracted from responses
+    // still go into the run-wide `vars`. Variables passed from a response are never replaced.
+    const caseVars = new Map(vars);
+    const own = caseVariables(tc, passed);
+    let unattendedNote = '';
+    const keepSecret = (k: string, v: string) => {
+      if (SENSITIVE_VARIABLE.test(k) && v && !env.secrets.includes(v)) env.secrets.push(v);
+    };
+    if (opt?.data === 'random') {
+      // Credentials and sessions keep their test-data or environment value; everything else gets a random value.
+      for (const [k, v] of Object.entries(opt.variables ?? {})) if (SENSITIVE_VARIABLE.test(k)) {
+        caseVars.set(k, v);
+        keepSecret(k, v);
+      }
+      for (const v of own) if (!v.sensitive) caseVars.set(v.name, randomVariableValue(v.name, v.type === 'number'));
+    } else {
+      for (const [k, v] of Object.entries(opt?.variables ?? {})) {
+        caseVars.set(k, v);
+        keepSecret(k, v);
+      }
+      // "Run time": the test data is used when given; otherwise the user is asked (attended runs only).
+      if (opt?.data === 'prompt' && !Object.keys(opt.variables ?? {}).length && own.length) {
+        if (req.interactive === false) {
+          unattendedNote = ` “${tc.name}” is set to “Run time”, but nobody can enter data in a workflow that starts at a set time: add test data for ${tc.testCaseId ?? 'this case'} or the value to the environment.`;
+        } else {
+          const shown = own.map((v) => ({ name: v.name, value: maskText(caseVars.get(v.name) ?? '', env.secrets), sensitive: v.sensitive }));
+          run.pendingInput = { caseIndex: i, caseName: tc.name, testCaseId: tc.testCaseId, variables: shown };
+          const values = await waitForInput(run, signal);
+          if (signal.aborted) {
+            finish('notRun', 'Run was cancelled while waiting for data.');
+            continue;
+          }
+          if (values === null) {
+            finish('skipped', 'Skipped by the user: no data was entered at run time.');
+            continue;
+          }
+          // Masked values that come back unchanged keep the real value; only the case's own variables can be set.
+          for (const s of shown) {
+            const v = values[s.name];
+            if (v === undefined || v === s.value) continue;
+            if (v === '') caseVars.delete(s.name);
+            else {
+              caseVars.set(s.name, v);
+              keepSecret(s.name, v);
+            }
+          }
+        }
+      }
+    }
     const method = svc.protocol === 'SOAP' ? 'POST' : (tc.method ?? op.method ?? 'GET').toUpperCase();
     const pathTemplate = svc.protocol === 'REST' ? (tc.path ?? op.path ?? '') : '';
-    const url = substitute(joinUrl(base, fillPathParams(pathTemplate, vars, missing)), vars, missing);
+    const url = substitute(joinUrl(base, fillPathParams(pathTemplate, caseVars, missing)), caseVars, missing);
     const headers: Record<string, string> = {};
-    for (const [k, v] of Object.entries(tc.headers)) headers[k] = substitute(v, vars, missing);
-    let prepared = opt?.data === 'random' ? randomizeBody(tc.body) : tc.body;
-    if (opt && Object.keys(opt.fields).length) prepared = applyFields(prepared, opt.fields).body;
-    const bodyMissing = new Set<string>();
-    let body = substitute(prepared, vars, bodyMissing);
-    if (opt?.data === 'prompt') {
-      const shown = listFields(body).map((f) => ({ path: f.path, value: maskText(f.value, env.secrets) }));
-      run.pendingInput = { caseIndex: i, caseName: tc.name, fields: shown };
-      const values = await waitForInput(run, signal);
-      if (signal.aborted) {
-        finish('notRun', 'Run was cancelled while waiting for data.');
-        continue;
-      }
-      if (values === null) {
-        finish('skipped', 'Skipped by the user: no data was entered at run time.');
-        continue;
-      }
-      // Masked values that come back unchanged keep the real value.
-      const changed = Object.fromEntries(Object.entries(values).filter(([p, v]) => shown.find((f) => f.path === p)?.value !== v));
-      body = applyFields(body, changed).body;
-      bodyMissing.clear();
-      for (const m of body.matchAll(VAR_PATTERN)) if (!vars.has(m[1])) bodyMissing.add(m[1]);
-    }
-    for (const n of bodyMissing) missing.add(n);
+    for (const [k, v] of Object.entries(tc.headers)) headers[k] = substitute(v, caseVars, missing);
+    const prepared = opt && Object.keys(opt.fields).length ? applyFields(tc.body, opt.fields).body : tc.body;
+    const body = substitute(prepared, caseVars, missing);
     if (missing.size) {
-      finish('blocked', `Unresolved variable(s): ${[...missing].map((n) => (env.unavailable.has(n) ? `${n} (${env.unavailable.get(n)})` : n)).join(', ')}. Provide a value when starting the run or in the environment.`);
+      const why = (n: string) => {
+        const src = req.cases.findIndex((c) => c.enabled && c.extract.some((x) => x.name === n));
+        if (src >= 0) {
+          const from = `“${req.cases[src].name}”`;
+          if (src >= i) return `${n} (passed from the response of ${from}, which ${src === i ? 'is this case itself — its response comes after the request' : 'runs after this case'})`;
+          return `${n} (passed from the response of ${from}, which did not provide it: ${run.results[src].outcome === 'passed' ? 'not found in the response' : `it ${run.results[src].outcome === 'failed' ? 'failed' : `is ${run.results[src].outcome}`}`})`;
+        }
+        return env.unavailable.has(n) ? `${n} (${env.unavailable.get(n)})` : n;
+      };
+      const passedOnly = [...missing].every((n) => req.cases.some((c) => c.enabled && c.extract.some((x) => x.name === n)));
+      finish('blocked', `Unresolved variable(s): ${[...missing].map(why).join(', ')}.${unattendedNote || (passedOnly ? '' : ' Provide a value in the test data, at run time or in the environment.')}`);
       continue;
     }
     const lower = Object.fromEntries(Object.keys(headers).map((k) => [k.toLowerCase(), k]));
@@ -418,6 +494,16 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     result.startedAt = new Date().toISOString();
     result.request = { method, url: maskText(url, env.secrets), headers: maskHeaders(headers, env.secrets), body: maskText(body, env.secrets) };
     result.outcome = 'notRun';
+    // Values taken from the request are known before it is sent, so later cases get them even if the call fails.
+    const requestProblems = extract(tc, { body, headers }, vars, 'request', caseVars);
+    const keepExtractedSecrets = () => {
+      // Values extracted under sensitive names (tokens, sessions, …) are masked in later requests too.
+      for (const x of tc.extract) {
+        const v = vars.get(x.name);
+        if (v && SENSITIVE_VARIABLE.test(x.name) && !env.secrets.includes(v)) env.secrets.push(v);
+      }
+    };
+    keepExtractedSecrets();
     const t0 = performance.now();
     try {
       const res = await safeFetch(url, { method, headers, body: body || undefined, signal });
@@ -425,11 +511,12 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
       result.durationMs = durationMs;
       result.finishedAt = new Date().toISOString();
       result.response = { status: res.status, headers: maskHeaders(res.headers, env.secrets), body: maskText(res.body, env.secrets), truncated: res.truncated };
-      result.assertions = tc.assertions.map((a) => evaluate(a, { status: res.status, body: res.body, durationMs }));
-      const extractionProblems = extract(tc, res, vars);
+      result.assertions = tc.assertions.map((a) => evaluate(a, { status: res.status, body: res.body, durationMs })).map((a) => ({ ...a, message: maskText(a.message, env.secrets) }));
+      const extractionProblems = [...requestProblems, ...extract(tc, res, vars, 'response')];
+      keepExtractedSecrets();
       const failedAssertions = result.assertions.filter((a) => !a.passed);
       if (failedAssertions.length) finish('failed', `${failedAssertions.length} of ${result.assertions.length} assertion(s) failed.`);
-      else if (extractionProblems.length) finish('error', extractionProblems.join(' '));
+      else if (extractionProblems.length) finish('error', maskText(extractionProblems.join(' '), env.secrets));
       else finish('passed');
     } catch (err) {
       result.durationMs = Math.round(performance.now() - t0);

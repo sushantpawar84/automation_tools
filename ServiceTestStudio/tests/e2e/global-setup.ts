@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const AUTH_STATE = path.join(root, '.e2e-data', 'auth-state.json');
-export const E2E_ADMIN_PASSWORD = 'e2e-admin-pass';
+export const E2E_ADMIN_PASSWORD = 'e2e-Owner-Pass-7';
+/** One-time password of the fresh administrator (STS_ADMIN_PASSWORD of the E2E studio, see playwright.config.ts). */
+export const E2E_INITIAL_PASSWORD = 'e2e-first-Login-5';
 
 /**
  * Runs after the web servers start (the studio clears .e2e-data on start-up, so the default admin is fresh).
@@ -18,9 +20,11 @@ export default async function globalSetup(): Promise<void> {
     if (!res.ok) throw new Error(`${url} failed: HTTP ${res.status} ${await res.text()}`);
     return res;
   };
-  const login = await call('/api/auth/login', { username: 'admin', password: 'admin' });
-  const token = login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
-  await call('/api/auth/password', { currentPassword: 'admin', newPassword: E2E_ADMIN_PASSWORD }, `sts_session=${token}`);
+  const login = await call('/api/auth/login', { username: 'admin', password: E2E_INITIAL_PASSWORD });
+  const first = login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
+  // Changing the password ends every session and returns a new one.
+  const changed = await call('/api/auth/password', { currentPassword: E2E_INITIAL_PASSWORD, newPassword: E2E_ADMIN_PASSWORD }, `sts_session=${first}`);
+  const token = changed.headers.get('set-cookie')!.split(';')[0].split('=')[1];
   mkdirSync(path.dirname(AUTH_STATE), { recursive: true });
   const state = {
     cookies: [{ name: 'sts_session', value: token, domain: '127.0.0.1', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Strict' }],

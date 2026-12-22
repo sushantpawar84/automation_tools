@@ -1,15 +1,16 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { testCasesTarget } from '../../../shared/testData.ts';
+import { caseVariables, testCasesTarget, testDataValues, withVariableValues } from '../../../shared/testData.ts';
 import type { Run, TestCase, TestDataFile } from '../../../shared/types.ts';
 import { isPotentiallyStateChanging } from '../../../shared/summary.ts';
 import { validateCase } from '../../../shared/validation.ts';
-import { runVariables, type RunVariable } from '../../../shared/variables.ts';
+import { promptVariables, type RunVariable } from '../../../shared/variables.ts';
 import { api } from '../api.ts';
 import { RunVariablesDialog, type VariablePromptResult } from '../components/RunVariablesDialog.tsx';
+import { EnvironmentPicker } from '../components/EnvironmentPicker.tsx';
 import { TestDataPanel } from '../components/TestDataPanel.tsx';
 import { Badge, Card, Empty, Help, OutcomeBadge, ScrollRegion } from '../components/ui.tsx';
-import { serviceLabel, useApp } from '../state.tsx';
+import { serviceLabel, testDataKey, useApp } from '../state.tsx';
 
 /** Values entered in this browser tab, offered again on the next run (kept in memory only). */
 let rememberedValues: Record<string, string> = {};
@@ -25,13 +26,13 @@ interface PlanRow {
 }
 
 export function RunPage() {
-  const { working, services, environments, navigate, confirm, notify } = useApp();
+  const { working, services, environments, navigate, confirm, notify, library, openLibraryItem, setTestData: keepTestData } = useApp();
   const service = services.find((s) => s.id === working.serviceId);
   const [selection, setSelection] = useState<Set<string>>(() => new Set(working.cases.map((c) => c.id)));
-  const [envId, setEnvId] = useState(environments[0]?.id ?? '');
+  const [envId, setEnvId] = useState('');
   const [policy, setPolicy] = useState<'continue' | 'stop'>('continue');
   const [run, setRun] = useState<Run>();
-  const [varPrompt, setVarPrompt] = useState<{ vars: RunVariable[]; resolve: (r: VariablePromptResult | null) => void }>();
+  const [varPrompt, setVarPrompt] = useState<{ vars: RunVariable[]; numeric: Set<string>; resolve: (r: VariablePromptResult | null) => void }>();
   const [remembered, setRememberedState] = useState<Record<string, string>>(rememberedValues);
   const setRemembered = (fn: (r: Record<string, string>) => Record<string, string>) =>
     setRememberedState((r) => {
@@ -39,16 +40,39 @@ export function RunPage() {
       return rememberedValues;
     });
   const timer = useRef<number>(undefined);
-  const [testData, setTestData] = useState<TestDataFile>();
-  const dataTarget = useMemo(() => testCasesTarget(working.fileName ?? 'unsaved test cases', working.cases), [working.fileName, working.cases]);
+  // Uploaded test data is kept in the Studio Library for these test cases until it is removed or the user signs out.
+  const dataKey = testDataKey(working);
+  const testData = library.testData?.[dataKey];
+  const setTestData = (d: TestDataFile | undefined) => keepTestData(dataKey, d);
+  const linkedItem = library.items.find((i) => i.id === working.libraryId);
+  const casesName = working.fileName ?? linkedItem?.name;
+  const dataTarget = useMemo(() => testCasesTarget(casesName ?? 'unsaved test cases', working.cases), [casesName, working.cases]);
 
-  const envChosen = useRef(false);
   useEffect(() => setSelection(new Set(working.cases.map((c) => c.id))), [working.cases]);
-  useEffect(() => {
-    // Pre-select the first environment once; never override the user's choice (including "Service default endpoints").
-    if (!envChosen.current && !envId && environments[0]) setEnvId(environments[0].id);
-  }, [environments, envId]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  /** Opens test cases saved in the Studio Library as the cases to run. */
+  const pickSaved = async (id: string) => {
+    const item = library.items.find((i) => i.id === id);
+    if (!item) return;
+    const set = library.sets[item.serviceId];
+    if (set?.dirty && !(await confirm('Discard unsaved changes?', `The open test cases of this service have unsaved changes. Opening “${item.name}” replaces them.`, 'Discard and open', true))) return;
+    openLibraryItem(id);
+    setRun(undefined);
+    notify('info', `Opened “${item.name}” from the Studio Library (${item.cases.length} test case(s)).`);
+  };
+  const savedPicker = library.items.length > 0 && (
+    <div className="field">
+      <label htmlFor="run-saved">Saved test cases</label>
+      <select id="run-saved" value={working.libraryId && linkedItem && !working.dirty ? working.libraryId : ''} disabled={run?.status === 'running'} onChange={(e) => e.target.value && void pickSaved(e.target.value)}>
+        <option value="">{working.cases.length ? (working.dirty || !linkedItem ? '— the open test cases (with changes) —' : '— the open test cases —') : '— choose test cases —'}</option>
+        {[...library.items].sort((a, b) => a.name.localeCompare(b.name)).map((i) => (
+          <option key={i.id} value={i.id}>{i.name} — {services.find((s) => s.id === i.serviceId)?.name ?? 'service not imported'} ({i.cases.length} case(s){library.testData?.[`lib:${i.id}`] ? ', test data' : ''})</option>
+        ))}
+      </select>
+      <small>Test cases saved in the Studio Library in this session (opened files, imports and “Save in Studio Library”). Their uploaded test data is kept with them until you remove it or sign out.</small>
+    </div>
+  );
 
   const env = environments.find((e) => e.id === envId);
   const defaultEndpoint = service ? env?.endpoints[service.id] || service.endpoints[0] || service.operations[0]?.requests[0]?.endpoint || '' : '';
@@ -118,15 +142,20 @@ export function RunPage() {
     }
     const runCases = toRun.map((p) => p.tc);
     let runtimeVariables: Record<string, string> = {};
-    const vars = runVariables(runCases);
+    let randomNames: string[] = [];
+    // Variables the test data fills, and values passed from a response, are not asked for.
+    const vars = promptVariables(runCases.map((tc) => withVariableValues(tc, testDataValues(testData, tc.id))));
     if (vars.length) {
-      const answer = await new Promise<VariablePromptResult | null>((resolve) => setVarPrompt({ vars, resolve }));
+      // A variable that stands without quotes in a JSON request must get a numeric random value.
+      const numeric = new Set(runCases.flatMap((tc) => caseVariables(tc).filter((v) => v.type === 'number').map((v) => v.name)));
+      const answer = await new Promise<VariablePromptResult | null>((resolve) => setVarPrompt({ vars, numeric, resolve }));
       setVarPrompt(undefined);
       if (!answer) return;
       runtimeVariables = answer.values;
+      randomNames = answer.random;
       // Remember only what the user typed: values that came from the environment must not carry over to another environment.
       const envVars = environments.find((e) => e.id === envId)?.variables ?? {};
-      const typed = Object.fromEntries(Object.entries(answer.values).filter(([k, v]) => envVars[k] !== v));
+      const typed = Object.fromEntries(Object.entries(answer.values).filter(([k, v]) => envVars[k] !== v && !answer.random.includes(k)));
       setRemembered((r) => ({ ...r, ...typed }));
     }
     const mutating = toRun.filter((p) => p.mutating);
@@ -143,8 +172,9 @@ export function RunPage() {
           </div>
         )}
         {working.dirty && <p>The test cases have unsaved changes; the run will use the current unsaved version and the report will say so.</p>}
-        {testData && <p>Test data “{testData.fileName}” is applied to the request fields it lists.</p>}
-        {Object.keys(runtimeVariables).length > 0 && <p>Run-time values provided for: <code>{Object.keys(runtimeVariables).join(', ')}</code>.</p>}
+        {testData && <p>Test data “{testData.fileName}” fills the variables of the test cases it lists.</p>}
+        {Object.keys(runtimeVariables).length > randomNames.length && <p>Run-time values provided for: <code>{Object.keys(runtimeVariables).filter((n) => !randomNames.includes(n)).join(', ')}</code>.</p>}
+        {randomNames.length > 0 && <p>Random data for: <code>{randomNames.join(', ')}</code>.</p>}
       </>
     );
     if (!(await confirm('Start test run?', message, 'Start run', mutating.length > 0))) return;
@@ -158,7 +188,7 @@ export function RunPage() {
         endpoint: endpoint && endpoint !== defaultEndpoint ? endpoint : undefined,
         runtimeVariables,
         failurePolicy: policy,
-        testCaseFile: working.fileName ?? '(unsaved)',
+        testCaseFile: casesName ?? '(unsaved)',
         unsavedSnapshot: working.dirty || !working.fileName,
         testData: testData ? { ...testData, cases: testData.cases.filter((c) => ids.has(c.caseId)) } : undefined,
       });
@@ -178,8 +208,9 @@ export function RunPage() {
     return (
       <>
         <div className="page-head"><h1>Run tests</h1></div>
+        {savedPicker && <Card title="Choose test cases" id="run-pick-title">{savedPicker}</Card>}
         <Empty>
-          Open or create test cases first. <button type="button" className="link-btn" onClick={() => navigate('testcases')}>Go to Test cases</button>
+          {savedPicker ? 'Choose saved test cases above, or open or create test cases first.' : 'Open or create test cases first.'} <button type="button" className="link-btn" onClick={() => navigate('testcases')}>Go to Test cases</button>
         </Empty>
       </>
     );
@@ -190,25 +221,21 @@ export function RunPage() {
 
   return (
     <>
-      {varPrompt && <RunVariablesDialog variables={varPrompt.vars} environment={environments.find((e) => e.id === envId)} remembered={{ ...(testData?.variables ?? {}), ...remembered }} onDone={varPrompt.resolve} />}
+      {varPrompt && <RunVariablesDialog variables={varPrompt.vars} numeric={varPrompt.numeric} environment={environments.find((e) => e.id === envId)} remembered={{ ...(testData?.variables ?? {}), ...remembered }} onDone={varPrompt.resolve} />}
       <div className="page-head">
         <h1>Run tests</h1>
         <p className="lead">Check what will run, then start. Cases run one after another in the order shown.</p>
       </div>
       <Card title="Run settings" id="settings-title">
+        {savedPicker}
         <dl className="kv">
           <dt>Service</dt><dd>{serviceLabel(service)}</dd>
-          <dt>Test-case file</dt><dd>{working.fileName ?? 'not saved'} {working.dirty && <Badge tone="warn">unsaved changes will be used</Badge>}</dd>
+          <dt>Test-case file</dt><dd>{working.fileName ?? (linkedItem ? `${linkedItem.name} (Studio Library)` : 'not saved')} {working.dirty && <Badge tone="warn">unsaved changes will be used</Badge>}</dd>
         </dl>
         <div className="grid-2 tight">
-          <div className="field">
-            <label htmlFor="run-env">Environment</label>
-            <select id="run-env" value={envId} onChange={(e) => { envChosen.current = true; setEnvId(e.target.value); }}>
-              <option value="">Service default endpoints</option>
-              {environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
+          <EnvironmentPicker id="run-env" value={envId} onChange={setEnvId}>
             <small>Target: <code className="break">{endpoint || 'none — configure an endpoint in Environments'}</code></small>
-          </div>
+          </EnvironmentPicker>
           <div className="field">
             <label htmlFor="run-url">Service URL</label>
             <select
@@ -242,7 +269,7 @@ export function RunPage() {
           data={testData}
           onChange={setTestData}
           templateName={working.fileName ?? `${service.name} tests`}
-          help={<>Download a template with every request field of these test cases, change the values and upload it. The values replace the saved request values for this run only. The file must belong to these cases: an unknown case, field or variable is rejected with a message.</>}
+          help={<>Write the data as <code>{'{"testCases": {"TC001": ["value 1", "value 2"]}}'}</code>: for each test-case id, the values of its variables in the order shown in the data layout. The values replace the saved request values for this run only. <strong>Verify data file</strong> checks a file without applying it; data that does not fit (unknown ids, too few or too many values, text where a number is expected) is rejected with the test-case id and reason.</>}
         />
       </Card>
 

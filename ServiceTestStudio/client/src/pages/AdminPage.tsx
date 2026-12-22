@@ -142,8 +142,8 @@ export function AdminPage() {
             </div>
             <div className="field">
               <label htmlFor={`${uid}-pw`}>{editing ? 'Reset password' : 'Temporary password'} {editing && <small>(leave empty to keep)</small>}</label>
-              <input id={`${uid}-pw`} type="password" autoComplete="new-password" required={!editing} minLength={8} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} aria-describedby={`${uid}-pw-hint`} />
-              <small id={`${uid}-pw-hint`}>At least 8 characters. The user must replace it at the next sign-in.</small>
+              <input id={`${uid}-pw`} type="password" autoComplete="new-password" required={!editing} minLength={10} value={draft.password} onChange={(e) => setDraft({ ...draft, password: e.target.value })} aria-describedby={`${uid}-pw-hint`} />
+              <small id={`${uid}-pw-hint`}>At least 10 characters, not containing the user name. The user must replace it at the next sign-in.</small>
             </div>
           </div>
           {error && <p className="field-error" role="alert">{error}</p>}

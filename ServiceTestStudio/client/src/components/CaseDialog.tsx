@@ -42,7 +42,7 @@ export function CaseDialog({ tc, index, allCases, service, dirty, onChange, onNa
         <div className="case-dialog-title">
           <h2 id="case-dialog-title">Edit test case</h2>
           <span className="muted">
-            Case {index + 1} of {allCases.length} · <strong className="accent-text">{tc.name || '(unnamed)'}</strong>
+            Case {index + 1} of {allCases.length}{tc.testCaseId && <> · <code className="tc-id" title="Test-case id">{tc.testCaseId}</code></>} · <strong className="accent-text">{tc.name || '(unnamed)'}</strong>
           </span>
           {dirty && <Badge tone="warn">● Unsaved changes</Badge>}
         </div>

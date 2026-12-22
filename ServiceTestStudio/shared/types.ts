@@ -95,8 +95,11 @@ export interface Assertion {
 
 export interface Extraction {
   name: string;
-  source: 'jsonPath' | 'xmlElement' | 'header';
+  /** `variable` (workflows, request only): the value the `${path}` variable had in the request the case sent. */
+  source: 'jsonPath' | 'xmlElement' | 'header' | 'variable';
   path: string;
+  /** Read from the response (default) or from the request the case sends (after its ${variables} are filled in). */
+  from?: 'response' | 'request';
 }
 
 export interface Evidence {
@@ -107,7 +110,10 @@ export interface Evidence {
 }
 
 export interface TestCase {
+  /** Internal id, used for dependencies and workflow selections. */
   id: string;
+  /** Unique readable id (TC001, …) shown to the user and used as the key of the case in test-data files. */
+  testCaseId?: string;
   name: string;
   description: string;
   serviceId: string;
@@ -153,6 +159,8 @@ export interface Environment {
   endpoints: Record<string, string>;
   /** Variable values; a value of the form "env:NAME" is resolved on the server and never returned to the UI. */
   variables: Record<string, string>;
+  /** Pre-selected on the run pages; at most one environment is the default. */
+  isDefault?: boolean;
 }
 
 export type Outcome = 'passed' | 'failed' | 'error' | 'skipped' | 'blocked' | 'cancelled' | 'notRun';
@@ -223,8 +231,9 @@ export interface PendingInput {
   /** Index of the case in `results`. */
   caseIndex: number;
   caseName: string;
-  /** Request fields with their current values (sensitive values are masked). */
-  fields: Array<{ path: string; value: string }>;
+  testCaseId?: string;
+  /** The case's own ${variables} with their current values (sensitive values are masked). */
+  variables: Array<{ name: string; value: string; sensitive: boolean }>;
 }
 
 export interface RunListItem {
@@ -382,11 +391,14 @@ export interface AdminProject {
   updatedAt: string;
 }
 
-/** How a workflow case gets its request data. */
+/**
+ * How a case gets the values of its ${variables}. Workflows offer two: `prompt` ("Run time": the test data when given,
+ * otherwise the user enters them in a pop-up when the case is reached) and `random` (random values; credentials keep
+ * their test-data or environment value). `asIs` is used by test-case runs and read as `prompt` in workflow files.
+ */
 export type CaseDataMode = 'asIs' | 'random' | 'prompt';
 
 export interface WorkflowCaseOptions {
-  /** asIs: the saved request (plus test data); random: random values of the same shape; prompt: the user enters the data when the case is reached. */
   data: CaseDataMode;
   /** The case stays in the workflow but is reported as skipped and sends no request. */
   skip: boolean;
@@ -402,16 +414,18 @@ export interface WorkflowStep {
   cases: TestCase[];
   /** Selected case ids, in the order they appear in the file. */
   caseIds: string[];
-  /** Per selected case; a missing entry means { data: 'asIs', skip: false }. */
+  /** Per selected case; a missing entry means { data: 'prompt' (Run time), skip: false }. */
   options: Record<string, WorkflowCaseOptions>;
 }
 
-/** Takes a value from the response of a case in one step and makes it available as ${name} to every later case. */
+/** Takes a value from the request or response of a case in one step and makes it available as ${name} to every later case. */
 export interface WorkflowVariable {
   id: string;
   name: string;
   stepId: string;
   caseId: string;
+  /** Read from the response (default, also for older workflow files) or from the request the case sends. */
+  from?: 'response' | 'request';
   source: Extraction['source'];
   path: string;
 }
@@ -420,6 +434,7 @@ export interface WorkflowVariable {
 export interface Workflow {
   kind?: 'sts-workflow';
   schemaVersion?: 1;
+  /** Workflow id (WF001, …); test-data files for workflows are keyed by it. */
   id: string;
   name: string;
   description: string;
@@ -430,13 +445,18 @@ export interface Workflow {
   updatedAt?: string;
 }
 
-/** Values for the request fields of test cases and for run-time variables, created from a downloaded template. */
+/**
+ * Test data mapped onto test cases or a workflow. Users write it as {"testCases": {"TC001": [values]}} (test cases) or
+ * {"WF001": {"TC001": [values]}} (workflows); the values map in order onto the request fields of each case. This is the
+ * validated form the studio keeps and sends to the server.
+ */
 export interface TestDataFile {
   kind: 'sts-test-data';
   schemaVersion: 1;
   /** File name the data was loaded from (set when uploaded). */
   fileName?: string;
-  target: { type: 'workflow' | 'testcases'; name: string };
+  /** `id` is the workflow id for workflow data. */
+  target: { type: 'workflow' | 'testcases'; name: string; id?: string };
   /** Values for ${variables} used by the cases. */
   variables: Record<string, string>;
   cases: TestDataCase[];
@@ -446,10 +466,13 @@ export interface TestDataCase {
   /** Workflow step number (1-based); absent for test-case files. */
   step?: number;
   caseId: string;
+  testCaseId?: string;
   /** Case name, for readability only. */
   case: string;
-  /** Request field path → value. */
+  /** Request field path → value (older test data). */
   fields: Record<string, string>;
+  /** `${variable}` name → value for this case only. */
+  values?: Record<string, string>;
 }
 
 /** Run-time handling of one case, aligned with the cases of a run. */
@@ -458,6 +481,10 @@ export interface CaseRunOptions {
   skip: boolean;
   /** Request field values from the test data. */
   fields: Record<string, string>;
+  /** `${variable}` values from the test data, for this case only (they override the environment and run-time values). */
+  variables?: Record<string, string>;
+  /** Reason reported when `skip` is set by the studio rather than the user (e.g. scheduled runs). */
+  skipReason?: string;
 }
 
 /** A workflow expanded into the cases that will run. */
@@ -473,4 +500,42 @@ export interface WorkflowPlan {
   errors: string[];
   /** Problems that do not prevent running. */
   warnings: string[];
+}
+
+/** When a workflow of a schedule starts: right after the previous one finishes, or not before a given time. */
+export type ScheduleStart = 'afterPrevious' | 'at';
+
+export interface ScheduleItem {
+  workflowId: string;
+  workflowName: string;
+  environmentName: string;
+  failurePolicy: 'stop' | 'continue';
+  start: ScheduleStart;
+  /** ISO time; with start "at" the workflow does not start before it. */
+  at?: string;
+  state: 'waiting' | 'running' | 'done' | 'skipped' | 'cancelled' | 'error';
+  runId?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  reason?: string;
+  summary?: RunSummary;
+  /** While running: cases finished so far, and the question the run is waiting for (a "Run time" case). */
+  progress?: { done: number; total: number };
+  pendingInput?: PendingInput;
+}
+
+/**
+ * Several workflows run one after another by the server (also when the browser is closed). Schedules live in the
+ * server's memory only: they are lost when the studio restarts, and the workflows are never written to disk there.
+ */
+export interface Schedule {
+  id: string;
+  name: string;
+  status: 'scheduled' | 'running' | 'completed' | 'cancelled';
+  createdAt: string;
+  finishedAt?: string;
+  stopOnFailure: boolean;
+  /** Names of run-time variables supplied when the schedule was created (values are never returned). */
+  runtimeVariables: string[];
+  items: ScheduleItem[];
 }

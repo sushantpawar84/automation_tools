@@ -1,27 +1,41 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { randomUUID } from 'node:crypto';
-import { testDataFields, validateTestData, workflowTarget } from '../../shared/testData.ts';
-import type { CaseDataMode, Service, TestCase, TestDataFile, Workflow, WorkflowCaseOptions, WorkflowPlan } from '../../shared/types.ts';
+import { placeholderNames, readTestData, testDataFields, testDataValues, workflowTarget } from '../../shared/testData.ts';
+import type { CaseDataMode, Environment, Run, Service, TestCase, TestDataFile, Workflow, WorkflowCaseOptions, WorkflowPlan } from '../../shared/types.ts';
+import { startRun } from './runner.ts';
 import { projects, ValidationError } from './store.ts';
 import { normalizeCases } from './testCaseFile.ts';
 
 const VAR_NAME = /^[A-Za-z_][\w.-]{0,99}$/;
-const SOURCES = new Set(['jsonPath', 'xmlElement', 'header']);
-const MODES = new Set<CaseDataMode>(['asIs', 'random', 'prompt']);
+const SOURCES = new Set(['jsonPath', 'xmlElement', 'header', 'variable']);
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
-/** Checks test data against a workflow; throws a ValidationError listing every mapping problem. */
-export function checkTestData(w: Pick<Workflow, 'name' | 'steps' | 'variables'>, input: unknown, fileName?: string): TestDataFile {
-  const { data, errors } = validateTestData(input, workflowTarget(w), fileName);
+/** Checks test data (user format or the studio's own form) against a workflow; throws a ValidationError listing every mapping problem. */
+export function checkTestData(w: Pick<Workflow, 'id' | 'name' | 'steps' | 'variables'>, input: unknown, fileName?: string): TestDataFile {
+  const { data, errors } = readTestData(input, workflowTarget(w), fileName);
   if (!data) throw new ValidationError(`The test data does not match the workflow “${w.name}”: ${errors.join(' ')}`);
   return data;
+}
+
+/** Names the kind of a JSON file that is not a workflow, so opening it gives a precise message. */
+function notAWorkflow(w: Record<string, unknown>): string | undefined {
+  if (w.kind === 'sts-test-data' || (w.testCases && typeof w.testCases === 'object')) return 'This is a test-data file, not a workflow file. Upload it with “⬆ Upload test data…” in the Test data panel instead.';
+  const keys = Object.keys(w);
+  if (keys.length && keys.every((k) => /^WF\d{3,}$/.test(k))) return `This is a test-data file for workflow(s) ${keys.join(', ')}, not a workflow file. Open the workflow, then upload this file with “⬆ Upload test data…” in its Test data panel.`;
+  if (w.kind === undefined && !('steps' in w) && Array.isArray(w.cases) && typeof w.serviceId === 'string') {
+    const n = (w.cases as unknown[]).length;
+    return `This is a test-case file${typeof w.serviceName === 'string' ? ` of the service “${w.serviceName}”` : ''} (${n} test case(s)), not a workflow file. Open it on the Test cases page, or add it to a workflow: create or open a workflow, add a step and use “Load test-case file for step …”.`;
+  }
+  return undefined;
 }
 
 /** Checks and normalises a workflow (sent by the UI or loaded from a workflow file). */
 export function validateWorkflow(input: unknown): Workflow {
   const w = input as (Partial<Workflow> & { kind?: string }) | undefined;
   if (!w || typeof w !== 'object' || Array.isArray(w)) throw new ValidationError('Not a valid workflow file.');
-  if (w.kind !== undefined && w.kind !== 'sts-workflow') throw new ValidationError(w.kind === 'sts-test-data' ? 'This is a test-data file, not a workflow file.' : 'Not a valid workflow file.');
+  const other = notAWorkflow(w as Record<string, unknown>);
+  if (other) throw new ValidationError(other);
+  if (w.kind !== undefined && w.kind !== 'sts-workflow') throw new ValidationError('Not a valid workflow file.');
   const name = str(w.name, 120).trim();
   if (!name) throw new ValidationError('Give the workflow a name.');
   if (!Array.isArray(w.steps) || w.steps.length === 0) throw new ValidationError('Add at least one step (test cases of a service) to the workflow.');
@@ -42,8 +56,9 @@ export function validateWorkflow(input: unknown): Workflow {
     const options: Record<string, WorkflowCaseOptions> = {};
     for (const id of caseIds) {
       const o = (s.options ?? {})[id] as Partial<WorkflowCaseOptions> | undefined;
-      const data = MODES.has(o?.data as CaseDataMode) ? (o!.data as CaseDataMode) : 'asIs';
-      if (data !== 'asIs' || o?.skip === true) options[id] = { data, skip: o?.skip === true };
+      // Older files may say "asIs" (as saved): it is the same as "Run time" (test data when given, otherwise asked).
+      const data: CaseDataMode = o?.data === 'random' ? 'random' : 'prompt';
+      if (data !== 'prompt' || o?.skip === true) options[id] = { data, skip: o?.skip === true };
     }
     return { id: stepId, serviceId, testCaseFile: str(s.testCaseFile, 200).trim() || `Step ${n} test cases`, cases, caseIds, options };
   });
@@ -60,10 +75,17 @@ export function validateWorkflow(input: unknown): Workflow {
     if (!step.caseIds.includes(caseId)) throw new ValidationError(`Variable "${vname}": choose a selected test case of step ${steps.indexOf(step) + 1}.`);
     if (!SOURCES.has(String(v.source))) throw new ValidationError(`Variable "${vname}": choose where the value is read from.`);
     const path = str(v.path, 500).trim();
+    const from: 'request' | 'response' = v.from === 'request' ? 'request' : 'response';
+    if (v.source === 'variable') {
+      if (from !== 'request') throw new ValidationError(`Variable "${vname}": “Read from: Variable” reads a \${variable} of the request, so “Value from” must be “Request”.`);
+      if (!path) throw new ValidationError(`Variable "${vname}": choose the request variable to read.`);
+      const tc = step.cases.find((c) => c.id === caseId)!;
+      if (!placeholderNames(tc).includes(path)) throw new ValidationError(`Variable "${vname}": the request of “${tc.name}” has no \${${path}} variable.`);
+    }
     if (!path) throw new ValidationError(`Variable "${vname}": enter the JSON path, XML element or header name to read.`);
-    return { id: str(v.id, 40) || randomUUID().slice(0, 8), name: vname, stepId, caseId, source: v.source as Workflow['variables'][number]['source'], path };
+    return { id: str(v.id, 40) || randomUUID().slice(0, 8), name: vname, stepId, caseId, from, source: v.source as Workflow['variables'][number]['source'], path };
   });
-  const out: Workflow = { kind: 'sts-workflow', schemaVersion: 1, id: str(w.id, 40) || randomUUID().slice(0, 8), name, description: str(w.description, 2000), steps, variables, updatedAt: new Date().toISOString() };
+  const out: Workflow = { kind: 'sts-workflow', schemaVersion: 1, id: str(w.id, 40) || `WF-${randomUUID().slice(0, 8)}`, name, description: str(w.description, 2000), steps, variables, updatedAt: new Date().toISOString() };
   if (w.testData !== undefined && w.testData !== null) out.testData = checkTestData(out, w.testData, str(w.testData.fileName, 200) || undefined);
   return out;
 }
@@ -104,15 +126,57 @@ export async function planWorkflow(w: Workflow, testData = w.testData): Promise<
     };
     for (const c of selected) {
       const extract = [...c.extract];
-      for (const v of w.variables) if (v.stepId === step.id && v.caseId === c.id) extract.push({ name: v.name, source: v.source, path: v.path });
+      for (const v of w.variables) if (v.stepId === step.id && v.caseId === c.id) extract.push({ name: v.name, source: v.source, path: v.path, from: v.from ?? 'response' });
       plan.cases.push({ ...c, serviceId: step.serviceId, id: prefix + c.id, name: `Step ${n} · ${c.name}`, dependsOn: c.dependsOn.map((d) => remapDep(c, d)), extract });
       plan.stepOfCase.push(n);
       const o = step.options?.[c.id];
-      plan.options.push({ data: o?.data ?? 'asIs', skip: o?.skip === true, fields: testDataFields(testData, c.id, n) });
+      plan.options.push({ data: o?.data === 'random' ? 'random' : 'prompt', skip: o?.skip === true, fields: testDataFields(testData, c.id, n), variables: testDataValues(testData, c.id, n) });
     }
     for (const c of selected) planned.set(`${step.testCaseFile}#${c.id}`, prefix + c.id);
     plan.steps.push({ id: step.id, serviceName: svc?.name ?? step.serviceId, testCaseFile: step.testCaseFile, caseCount: selected.length });
   }
   if (plan.cases.length === 0 && plan.errors.length === 0) plan.errors.push('The workflow has no test cases to run.');
+  // A value passed from a response is never asked for, so warn when it cannot be available before the case that uses it.
+  const runs = plan.cases.map((c, i) => c.enabled && !plan.options[i].skip);
+  plan.cases.forEach((c, i) => {
+    if (!runs[i]) return;
+    for (const name of placeholderNames(c)) {
+      const sources = plan.cases.map((x, j) => (runs[j] && x.extract.some((e) => e.name === name) ? j : -1)).filter((j) => j >= 0);
+      if (!sources.length || sources.some((j) => j < i)) continue;
+      const src = plan.cases[sources[0]];
+      const part = src.extract.find((e) => e.name === name)?.from === 'request' ? 'request' : 'response';
+      plan.warnings.push(`${c.name} uses \${${name}}, which is passed from the ${part} of “${src.name}”${sources[0] === i ? ` — the same case, whose ${part} is read only after its own variables are filled in` : ', which runs later'}. It will be blocked: take the value from a case that runs earlier.`);
+    }
+  });
   return plan;
+}
+
+export interface WorkflowRunOptions {
+  workflow: Workflow;
+  testData?: TestDataFile;
+  environment?: Environment;
+  runtimeVariables: Record<string, string>;
+  failurePolicy: 'stop' | 'continue';
+  unsaved: boolean;
+  /** Started at a set time: nobody can enter data, so "Run time" cases without test data do not pause. */
+  unattended?: boolean;
+}
+
+/** Plans and starts a workflow run; throws a ValidationError when the workflow cannot run. */
+export async function startWorkflowRun(o: WorkflowRunOptions): Promise<Run> {
+  const plan = await planWorkflow(o.workflow, o.testData);
+  if (plan.errors.length) throw new ValidationError(`The workflow cannot run: ${plan.errors.join(' ')}`);
+  return startRun({
+    cases: plan.cases,
+    services: plan.services,
+    options: plan.options,
+    interactive: !o.unattended,
+    environment: o.environment,
+    runtimeVariables: { ...(o.testData?.variables ?? {}), ...o.runtimeVariables },
+    failurePolicy: o.failurePolicy,
+    testCaseFile: `Workflow “${o.workflow.name}”`,
+    unsavedSnapshot: o.unsaved,
+    workflowName: o.workflow.name,
+    testDataName: o.testData ? (o.testData.fileName ?? 'test data') : undefined,
+  });
 }

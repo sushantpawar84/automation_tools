@@ -16,9 +16,10 @@ export function parseXml(xml: string, maxBytes: number): XNode {
   if (Buffer.byteLength(xml, 'utf8') > maxBytes) {
     throw new XmlSafetyError(`File exceeds the ${Math.round(maxBytes / 1024 / 1024)} MB import limit.`);
   }
-  const withoutCdata = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
-  if (/<!DOCTYPE|<!ENTITY/i.test(withoutCdata)) {
-    throw new XmlSafetyError('Documents containing a DTD or entity declarations are not accepted.');
+  // Scanned in document order like a parser: a comment or CDATA section ends at its first terminator, so neither can
+  // be used to hide a DTD from this check (e.g. a "<![CDATA[" inside a comment).
+  for (const m of xml.matchAll(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<!(?:DOCTYPE|ENTITY)/gi)) {
+    if (!m[0].startsWith('<!--') && !m[0].startsWith('<![')) throw new XmlSafetyError('Documents containing a DTD or entity declarations are not accepted.');
   }
   const parser = new XMLParser({
     ignoreAttributes: false,

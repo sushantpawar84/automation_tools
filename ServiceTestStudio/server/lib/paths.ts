@@ -1,16 +1,23 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
-import { promises as fs } from 'node:fs';
+import { promises as fs, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.ts';
-import { workspaceRoot } from './context.ts';
+import { currentContext, sourceRoots, workspaceRoot } from './context.ts';
 import { ValidationError } from './store.ts';
 
+/** The real location of a path (symbolic links and junctions resolved); the path itself when it does not exist yet. */
+function real(p: string): string {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return p;
+  }
+}
+
 /**
- * Resolves a folder/file typed by the user.
- * - Full paths (e.g. C:\repos\my-service\src) are accepted, so the studio can be installed outside the code repository.
- *   Administrators can set STS_RESTRICT_FOLDERS=true to limit them to the workspace folder.
- * - Relative paths are resolved against the workspace folder and may not climb out of it.
- * Surrounding quotes (as produced by Windows "Copy as path") are removed.
+ * Resolves a folder/file typed by the user for searching or analysing code. It must lie inside the user's own
+ * codebase directory (or the administrator's STS_SOURCE_ROOTS preset), so no other folder of the server can be read.
+ * Relative paths are resolved against the workspace folder. Surrounding quotes (Windows "Copy as path") are removed.
  */
 export function resolveUserPath(input: string): string {
   const raw = input.trim().replace(/^["']|["']$/g, '').trim();
@@ -22,14 +29,25 @@ export function resolveUserPath(input: string): string {
   if (!absolute && !isInside(resolved, base)) {
     throw new ValidationError(`"${raw}" is outside the workspace folder (${base}). Enter a full path instead, e.g. C:\\path\\to\\project\\src.`);
   }
-  assertAllowedFolder(resolved, raw);
+  const roots = sourceRoots();
+  const target = real(resolved);
+  if (!roots.some((r) => isInside(target, real(r)))) {
+    throw new ValidationError(`"${raw}" is outside your codebase directory${roots.length ? ` (${roots.join(', ')})` : ''}. Only folders and files inside it can be searched or analysed; change the codebase directory on the Environments page to use another one.`);
+  }
   return resolved;
 }
 
-/** Enforces STS_RESTRICT_FOLDERS. */
+/**
+ * Folders a user may link as codebase directory. Non-administrators (and administrators when STS_RESTRICT_FOLDERS=1)
+ * are limited to STS_CODEBASE_ROOTS, STS_WORKSPACE_ROOT and STS_SOURCE_ROOTS; STS_RESTRICT_FOLDERS=0 lifts the limit.
+ */
 export function assertAllowedFolder(resolved: string, raw = resolved): void {
-  if (config.restrictFolders && !isInside(resolved, config.baseWorkspaceRoot)) {
-    throw new ValidationError(`"${raw}" is outside the workspace folder (${config.baseWorkspaceRoot}); full paths elsewhere are disabled by the administrator.`);
+  if (!config.restrictFolders) return;
+  if (currentContext()?.requesterIsAdmin && !config.restrictFoldersForAdmins) return;
+  const allowed = [...config.codebaseRoots, config.baseWorkspaceRoot, ...config.envSourceRoots];
+  const target = real(resolved);
+  if (!allowed.some((r) => isInside(target, real(r)))) {
+    throw new ValidationError(`"${raw}" is not inside a folder the administrator allows for codebases (${allowed.join(', ')}). Ask an administrator to add its parent folder to STS_CODEBASE_ROOTS.`);
   }
 }
 

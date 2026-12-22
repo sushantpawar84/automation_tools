@@ -10,6 +10,8 @@ export interface UserContext {
   userId: string;
   codebaseDir?: string;
   patterns: ClassPatterns;
+  /** True when the signed-in user (not the user acted for) is an administrator. */
+  requesterIsAdmin?: boolean;
 }
 
 const storage = new AsyncLocalStorage<UserContext>();

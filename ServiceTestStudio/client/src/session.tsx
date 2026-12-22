@@ -201,12 +201,12 @@ export function ChangePasswordForm({ firstTime = false, onChanged, onCancel }: {
       </div>
       <div className="field">
         <label htmlFor={`${uid}-new`}>New password</label>
-        <input id={`${uid}-new`} type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(e) => setNext(e.target.value)} aria-describedby={`${uid}-hint`} />
-        <small id={`${uid}-hint`}>At least 8 characters.</small>
+        <input id={`${uid}-new`} type="password" autoComplete="new-password" required minLength={10} value={next} onChange={(e) => setNext(e.target.value)} aria-describedby={`${uid}-hint`} />
+        <small id={`${uid}-hint`}>At least 10 characters, not containing your user name; avoid common words like “password”.</small>
       </div>
       <div className="field">
         <label htmlFor={`${uid}-rep`}>Repeat new password</label>
-        <input id={`${uid}-rep`} type="password" autoComplete="new-password" required minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+        <input id={`${uid}-rep`} type="password" autoComplete="new-password" required minLength={10} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="actions">

@@ -13,7 +13,7 @@
     "dev:client": "vite",
     "dev:server": "node --watch server/index.ts",
     "typecheck:client": "tsc --noEmit --strict --skipLibCheck --target es2022 --lib es2022,dom,dom.iterable --module esnext --moduleResolution bundler --jsx react-jsx --allowImportingTsExtensions --verbatimModuleSyntax --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters --types vite/client client/main.tsx",
-    "typecheck:server": "tsc --noEmit --strict --skipLibCheck --target es2023 --lib es2023,dom --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --verbatimModuleSyntax --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters --types node server/index.ts server/reset-admin.ts tutorial/record.ts tests/mock-server.ts tests/unit/core.test.ts tests/unit/deep.test.ts tests/unit/users.test.ts tests/e2e/regression.spec.ts tests/e2e/global-setup.ts playwright.config.ts",
+    "typecheck:server": "tsc --noEmit --strict --skipLibCheck --target es2023 --lib es2023,dom --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --verbatimModuleSyntax --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters --types node server/index.ts server/reset-admin.ts tutorial/record.ts tests/mock-server.ts tests/unit/core.test.ts tests/unit/deep.test.ts tests/unit/users.test.ts tests/e2e/regression.spec.ts tests/e2e/global-setup.ts tests/e2e/screenshot-reporter.ts playwright.config.ts",
     "typecheck": "npm run typecheck:client && npm run typecheck:server",
     "build": "npm run typecheck && vite build",
     "start": "node server/index.ts",

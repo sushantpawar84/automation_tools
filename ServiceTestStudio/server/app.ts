@@ -1,10 +1,10 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Environment, Run, SessionInfo, TestCase, TestDataFile, UserInfo } from '../shared/types.ts';
-import { testCasesTarget, testDataFields, validateTestData } from '../shared/testData.ts';
+import { readTestData, testCasesTarget, testDataFields, testDataValues } from '../shared/testData.ts';
 import { config } from './config.ts';
 import { PolicyError } from './lib/http.ts';
 import {
@@ -35,16 +35,30 @@ import { displayPath } from './lib/paths.ts';
 import { buildSample } from './lib/sampleData.ts';
 import { renderHtmlReport } from './lib/report.ts';
 import { serviceFromRestUrl } from './lib/rest.ts';
-import { cancelRun, findCycles, getActiveRun, provideInput, startRun } from './lib/runner.ts';
+import { cancelRun, envVariableAllowed, findCycles, getActiveRun, provideInput, startRun } from './lib/runner.ts';
 import { parseSoapUiProject, previewOf } from './lib/soapui.ts';
 import { ConflictError, environments, ForbiddenError, NotFoundError, projects, runs, ValidationError } from './lib/store.ts';
 import { normalizeCases, validateTestCaseFile } from './lib/testCaseFile.ts';
-import { checkTestData, planWorkflow, validateWorkflow } from './lib/workflow.ts';
+import { checkTestData, planWorkflow, startWorkflowRun, validateWorkflow } from './lib/workflow.ts';
+import { cancelSchedule, createSchedule, getSchedule, listSchedules, MAX_SCHEDULE_ITEMS, parseScheduleStart, type ScheduleEntry } from './lib/schedule.ts';
 import { loadWsdl, previewWsdl, serviceFromWsdl } from './lib/wsdl.ts';
 import { XmlSafetyError } from './lib/xml.ts';
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 const h = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
+
+let buildCache: { mtime: number; build?: string } | undefined;
+/** File name of the UI's main script (it changes with every UI build), so open browser tabs can tell they are out of date. */
+function uiBuild(): string | undefined {
+  try {
+    const file = path.join(config.distDir, 'index.html');
+    const mtime = statSync(file).mtimeMs;
+    if (buildCache?.mtime !== mtime) buildCache = { mtime, build: readFileSync(file, 'utf8').match(/assets\/(index-[\w-]+\.js)/)?.[1] };
+    return buildCache.build;
+  } catch {
+    return undefined;
+  }
+}
 
 function readCookie(req: Request, name: string): string | undefined {
   for (const part of (req.get('cookie') ?? '').split(';')) {
@@ -158,7 +172,15 @@ export function createApp() {
     if (req.method === 'GET' || req.method === 'HEAD') return next();
     const origin = req.get('origin');
     const host = req.get('host');
-    if (req.get('x-sts-request') !== '1' || (origin && host && new URL(origin).host !== host)) {
+    let sameOrigin = true;
+    if (origin !== undefined) {
+      try {
+        sameOrigin = origin !== 'null' && !!host && new URL(origin).host === host;
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    if (req.get('x-sts-request') !== '1' || !sameOrigin) {
       res.status(403).json({ error: 'Cross-site request rejected.' });
       return;
     }
@@ -173,9 +195,9 @@ export function createApp() {
   const api = express.Router();
 
   // ---- Public: health check and sign-in
-  api.get('/health', (_req, res) => res.json({ ok: true, version: config.version }));
+  api.get('/health', (_req, res) => res.json({ ok: true, version: config.version, build: uiBuild() }));
   api.post('/auth/login', h(async (req, res) => {
-    const { token, user } = await login(req.body?.username, req.body?.password);
+    const { token, user } = await login(req.body?.username, req.body?.password, req.ip ?? req.socket.remoteAddress ?? 'unknown');
     setSessionCookie(req, res, token);
     warmIndexes(user.id);
     res.json({ user } satisfies SessionInfo);
@@ -216,7 +238,7 @@ export function createApp() {
       return;
     }
     Object.assign(res.locals, { user, owner, token } satisfies AuthLocals);
-    runAs(userContext(owner.id), next);
+    runAs({ ...userContext(owner.id), requesterIsAdmin: user.role === 'admin' }, next);
   });
 
   api.get('/auth/me', h(async (_req, res) => {
@@ -224,8 +246,11 @@ export function createApp() {
     res.json({ user, actingAs: owner.id !== user.id ? owner : undefined } satisfies SessionInfo);
   }));
   api.post('/auth/password', h(async (req, res) => {
-    const { user, token } = auth(res);
-    res.json({ user: await changePassword(user.id, token, req.body?.currentPassword, req.body?.newPassword) } satisfies SessionInfo);
+    const { user } = auth(res);
+    // Every session of the user ends; this browser continues with a new session token.
+    const changed = await changePassword(user.id, req.body?.currentPassword, req.body?.newPassword);
+    setSessionCookie(req, res, changed.token);
+    res.json({ user: changed.user } satisfies SessionInfo);
   }));
 
   // ---- Administration (administrators only)
@@ -417,19 +442,34 @@ export function createApp() {
 
   // ---- Environments
   api.get('/environments', h(async (_req, res) => res.json(await environments.list())));
+  api.put('/environments/default', h(async (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const list = await environments.list();
+    if (id && !list.some((e) => e.id === id)) throw new ValidationError('That environment does not exist any more. Reload the page and choose another one.');
+    const next = list.map(({ isDefault: _d, ...e }) => (e.id === id ? { ...e, isDefault: true } : e));
+    await environments.saveAll(next);
+    res.json(next);
+  }));
   api.put('/environments', h(async (req, res) => {
     const list = req.body as Environment[];
     if (!Array.isArray(list)) throw new ValidationError('A list of environments is required.');
     const names = new Set<string>();
+    let hasDefault = false;
     for (const e of list) {
       if (!e || typeof e.id !== 'string' || typeof e.name !== 'string' || !e.name.trim()) throw new ValidationError('Every environment needs a name.');
       if (names.has(e.name.trim().toLowerCase())) throw new ValidationError(`Duplicate environment name "${e.name}".`);
       names.add(e.name.trim().toLowerCase());
       e.endpoints ??= {};
       e.variables ??= {};
+      // At most one default environment.
+      if (e.isDefault === true && !hasDefault) hasDefault = true;
+      else delete e.isDefault;
       for (const [k, v] of Object.entries(e.variables)) {
         if (!/^[A-Za-z_][\w.-]*$/.test(k)) throw new ValidationError(`Invalid variable name "${k}".`);
         if (typeof v !== 'string') throw new ValidationError(`Variable "${k}" must be text.`);
+        if (v.startsWith('env:') && !envVariableAllowed(v.slice(4))) {
+          throw new ValidationError(`Variable "${k}" in “${e.name}”: the server variable ${v.slice(4)} may not be read. An administrator can allow it with STS_ENV_VARIABLES${config.envVariables.length ? ` (allowed now: ${config.envVariables.join(', ')})` : ' (none is allowed now)'}.`);
+        }
       }
     }
     await environments.saveAll(list);
@@ -447,21 +487,51 @@ export function createApp() {
   api.post('/workflows/run', h(async (req, res) => {
     const workflow = validateWorkflow(req.body?.workflow);
     const testData = req.body?.testData ? checkTestData(workflow, req.body.testData, typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined) : workflow.testData;
-    const plan = await planWorkflow(workflow, testData);
-    if (plan.errors.length) throw new ValidationError(`The workflow cannot run: ${plan.errors.join(' ')}`);
-    const run = startRun({
-      cases: plan.cases,
-      services: plan.services,
-      options: plan.options,
+    const run = await startWorkflowRun({
+      workflow,
+      testData,
       environment: await environmentFor(req.body?.environmentId),
-      runtimeVariables: { ...(testData?.variables ?? {}), ...parseRuntimeVariables(req.body?.runtimeVariables) },
+      runtimeVariables: parseRuntimeVariables(req.body?.runtimeVariables),
       failurePolicy: req.body?.failurePolicy === 'stop' ? 'stop' : 'continue',
-      testCaseFile: `Workflow “${workflow.name}”`,
-      unsavedSnapshot: req.body?.unsaved === true,
-      workflowName: workflow.name,
-      testDataName: testData ? (testData.fileName ?? 'test data') : undefined,
+      unsaved: req.body?.unsaved === true,
     });
     res.status(202).json({ id: run.id });
+  }));
+
+  // ---- Schedules: several workflows run one after another by the server, optionally from a given time
+  api.get('/schedules', h(async (_req, res) => res.json(listSchedules())));
+  api.get('/schedules/:id', h(async (req, res) => res.json(getSchedule(String(req.params.id)))));
+  api.post('/schedules/:id/cancel', h(async (req, res) => res.json(cancelSchedule(String(req.params.id)))));
+  api.post('/schedules', h(async (req, res) => {
+    const body = req.body as { name?: unknown; stopOnFailure?: unknown; runtimeVariables?: unknown; items?: unknown } | undefined;
+    if (!Array.isArray(body?.items) || body.items.length === 0) throw new ValidationError('Add at least one workflow to run.');
+    if (body.items.length > MAX_SCHEDULE_ITEMS) throw new ValidationError(`A schedule can run at most ${MAX_SCHEDULE_ITEMS} workflows.`);
+    const envs = await environments.list();
+    const problems: string[] = [];
+    const items: ScheduleEntry[] = [];
+    for (const [i, raw] of (body.items as Array<Record<string, unknown>>).entries()) {
+      const where = `Workflow ${i + 1}`;
+      try {
+        if (!raw || typeof raw !== 'object') throw new ValidationError('is missing.');
+        const workflow = validateWorkflow(raw.workflow);
+        const td = raw.testData as { fileName?: unknown } | undefined;
+        const testData = td ? checkTestData(workflow, td, typeof td.fileName === 'string' ? td.fileName : undefined) : workflow.testData;
+        const plan = await planWorkflow(workflow, testData);
+        if (plan.errors.length) throw new ValidationError(plan.errors.join(' '));
+        const envId = typeof raw.environmentId === 'string' ? raw.environmentId : '';
+        const environment = envId ? envs.find((e) => e.id === envId) : undefined;
+        if (envId && !environment) throw new ValidationError('its environment no longer exists.');
+        const start = parseScheduleStart(raw.start, raw.at, i);
+        items.push({ workflow, testData, environment, failurePolicy: raw.failurePolicy === 'continue' ? 'continue' : 'stop', unsaved: raw.unsaved === true, ...start });
+      } catch (e) {
+        if (!(e instanceof ValidationError)) throw e;
+        const name = (raw?.workflow as { name?: unknown } | undefined)?.name;
+        problems.push(`${where}${typeof name === 'string' ? ` (“${name.slice(0, 80)}”)` : ''}: ${e.message}`);
+      }
+    }
+    if (problems.length) throw new ValidationError(`The schedule cannot be created: ${problems.join(' ')}`);
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : `Schedule of ${items.length} workflow(s)`;
+    res.status(201).json(createSchedule({ name, stopOnFailure: body.stopOnFailure === true, runtimeVariables: parseRuntimeVariables(body.runtimeVariables), items }));
   }));
 
   // ---- Runs
@@ -474,7 +544,7 @@ export function createApp() {
     const testCaseFile = String(req.body?.testCaseFile ?? '(unsaved)');
     let testData: TestDataFile | undefined;
     if (req.body?.testData) {
-      const checked = validateTestData(req.body.testData, testCasesTarget(testCaseFile, normalizeCases(cases)), typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined);
+      const checked = readTestData(req.body.testData, testCasesTarget(testCaseFile, normalizeCases(cases)), typeof req.body.testData.fileName === 'string' ? req.body.testData.fileName : undefined);
       if (!checked.data) throw new ValidationError(`The test data does not match these test cases: ${checked.errors.join(' ')}`);
       testData = checked.data;
     }
@@ -486,7 +556,7 @@ export function createApp() {
       environment,
       runtimeVariables,
       endpointOverrides: endpoint ? Object.fromEntries(services.map((s) => [s.id, endpoint])) : undefined,
-      options: testData ? cases.map((c) => ({ data: 'asIs', skip: false, fields: testDataFields(testData, c.id) })) : undefined,
+      options: testData ? cases.map((c) => ({ data: 'asIs', skip: false, fields: testDataFields(testData, c.id), variables: testDataValues(testData, c.id) })) : undefined,
       failurePolicy: req.body?.failurePolicy === 'stop' ? 'stop' : 'continue',
       testCaseFile,
       unsavedSnapshot: req.body?.unsavedSnapshot === true,
@@ -501,8 +571,9 @@ export function createApp() {
     if (req.body?.skip !== true) {
       const v = req.body?.values;
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new ValidationError('Enter the field values, or skip the case.');
-      values = {};
+      values = Object.create(null) as Record<string, string>;
       for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if (/(^|[.[\]])(__proto__|constructor|prototype)([.[\]]|$)/.test(k)) throw new ValidationError(`“${k.slice(0, 80)}” is not a field of this request.`);
         if (typeof x !== 'string' || x.length > 1_000_000) throw new ValidationError(`The value of “${k}” must be text.`);
         values[k] = x;
       }
@@ -543,7 +614,9 @@ export function createApp() {
     } else if ((err as { type?: string }).type === 'entity.too.large') status = 413;
     else if (/not a SoapUI project|not a WSDL|not supported|Retrieving|was not found|does not use/i.test(err.message)) status = 400;
     if (status === 500) console.error(err);
-    res.status(status).json({ error: status === 500 ? 'Unexpected server error. See the server log for details.' : err.message, details });
+    // Client errors are shown to the user; they are capped so they cannot carry large parts of a fetched document.
+    const message = err.message.length > 1500 ? `${err.message.slice(0, 1500)}…` : err.message;
+    res.status(status).json({ error: status === 500 ? 'Unexpected server error. See the server log for details.' : message, details });
   });
   return app;
 }

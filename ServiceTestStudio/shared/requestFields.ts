@@ -8,6 +8,8 @@ export interface RequestField {
   path: string;
   value: string;
   kind: 'xml' | 'json';
+  /** JSON value type (JSON bodies only; null counts as text). */
+  jsonType?: 'number' | 'boolean' | 'text';
 }
 
 const WRAPPERS = new Set(['Envelope', 'Body']);
@@ -77,11 +79,13 @@ export function listFields(body: string): RequestField[] {
   if (json !== undefined) {
     const out: Array<{ path: string; value: Json }> = [];
     jsonLeaves(json, '', out);
-    return out.map((l) => ({ path: l.path, value: l.value === null ? '' : String(l.value), kind: 'json' }));
+    return out.map((l) => ({ path: l.path, value: l.value === null ? '' : String(l.value), kind: 'json', jsonType: typeof l.value === 'number' ? 'number' : typeof l.value === 'boolean' ? 'boolean' : 'text' }));
   }
   if (!body.trim().startsWith('<')) return [];
   return xmlLeaves(body).map((l) => ({ path: l.path, value: l.raw.includes('<![CDATA[') ? l.raw : unescapeXml(l.raw), kind: 'xml' }));
 }
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function setJson(root: Json, path: string, value: string): boolean {
   const keys = path.match(/[^.[\]]+|\[\d+\]/g) ?? [];
@@ -90,8 +94,10 @@ function setJson(root: Json, path: string, value: string): boolean {
     const k = keys[i];
     const key: string | number = k.startsWith('[') ? Number(k.slice(1, -1)) : k;
     if (cur === null || typeof cur !== 'object') return false;
+    // Only the object's own fields: never walk into or overwrite inherited properties (prototype pollution).
+    if (typeof key === 'string' && FORBIDDEN_KEYS.has(key)) return false;
     const container = cur as Record<string | number, Json>;
-    if (!(key in container)) return false;
+    if (!Object.hasOwn(container, key)) return false;
     if (i === keys.length - 1) {
       const old = container[key];
       if (old !== null && typeof old === 'object') return false;

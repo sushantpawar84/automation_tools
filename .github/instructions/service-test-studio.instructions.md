@@ -19,6 +19,12 @@ The studio has an automated UI suite in `ServiceTestStudio/tests/e2e` (Playwrigh
 - **When a new feature is added**, add E2E tests for it to `tests/e2e/regression.spec.ts` (tag the core happy path with
   `@sanity` in the test title) and recommend the **Full** regression, so nothing that already worked is broken.
 - When a change alters behaviour that an existing test checks, update that test in the same change.
+- **UI E2E in an external browser:** add `-Headed` (`run_e2e.ps1 -Suite full -Headed`); it runs in a visible Chrome
+  window and writes the UI screenshot report `e2e-screenshot-report/index.html` (`tests/e2e/screenshot-reporter.ts`;
+  screenshots are taken at every `axe()` check and at the end of each test). Report its path with the result.
+- **Workflow module only:** `run_e2e.ps1 -Suite workflow [-Headed]` selects the Workflows / Run workflow tests (titles
+  starting `workflows:` or `run workflow:`, plus their setup tests) and writes `e2e-workflow-report/index.html`. Name new
+  workflow tests with one of those prefixes so they are included.
 - The suite is isolated: it builds the UI, starts its own studio on port 4174 with data in `.e2e-data` (wiped on start)
   and the mock services on port 4010. It never touches `data/`, so it is always safe to run.
 
@@ -34,3 +40,12 @@ The studio has an automated UI suite in `ServiceTestStudio/tests/e2e` (Playwrigh
   (`installFilePickers`, `queueOpen`, `saveNextAs`, `savedFile`).
 - Shared logic used by client and server lives in `shared/` (e.g. `requestFields.ts`, `testData.ts`, `variables.ts`).
 - Every user-visible error must say what is wrong and how to fix it; mapping problems (test data) are listed one by one.
+- Security (see `SECURITY-REVIEW.md`): outbound calls go through `safeFetch`/`checkUrl` in `server/lib/http.ts` (SSRF
+  checks after DNS resolution); user-typed code paths through `resolveUserPath` (inside the user's own codebase only);
+  `env:NAME` only for names in `STS_ENV_VARIABLES`; never write user-controlled keys into objects without own-property
+  checks (prototype pollution).
+- Test cases carry a readable `testCaseId` (`TC001`…) and workflows an `id` (`WF001`…), assigned in the client
+  (`client/src/ids.ts`, `setWorking` / `setOpenWorkflow` in `state.tsx`). Test data is written as
+  `{"testCases": {"TC001": [values]}}` or `{"WF001": {"TC001": [values]}}`; values map in order onto the case's distinct
+  `${name}` placeholders (path, headers, body — not onto XML/JSON fields), apply to that case only, and are not asked for
+  at run time (`shared/testData.ts`: `caseVariables`, `readTestData`); every problem names the test-case id.

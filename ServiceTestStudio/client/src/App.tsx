@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CodebaseSetup } from './components/CodebaseSetup.tsx';
 import { Dialog, Notices } from './components/ui.tsx';
+import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { useSession } from './session.tsx';
 import { OPEN_WITHOUT_CODEBASE, useApp, type Page } from './state.tsx';
 import { useConfirmedSignOut } from './workingSet.ts';
@@ -26,7 +27,7 @@ const NAV: Array<{ page: Page; label: string; icon: string; hint: string; adminO
   { page: 'generate', label: 'Generate from code', icon: '⚙', hint: 'Suggest tests from source code' },
   { page: 'run', label: 'Run tests', icon: '▶', hint: 'Execute selected test cases' },
   { page: 'workflows', label: 'Workflows', icon: '⛓', hint: 'Chain test cases of several services' },
-  { page: 'runworkflow', label: 'Run workflow', icon: '⏩', hint: 'Execute the open workflow' },
+  { page: 'runworkflow', label: 'Run workflow', icon: '⏩', hint: 'Run one or more workflows' },
   { page: 'reports', label: 'Reports', icon: '◔', hint: 'Results and dashboards' },
   { page: 'environments', label: 'Environments', icon: '⚑', hint: 'Code, endpoints and variables' },
   { page: 'account', label: 'My account', icon: '☺', hint: 'Password and sign-out' },
@@ -119,6 +120,7 @@ export function App() {
         </ul>
       </nav>
       <main id="main" ref={mainRef} tabIndex={-1} className="main">
+        <UpdateBanner />
         {actingAs && (
           <div className="callout warn acting-banner" role="note">
             <span>

@@ -6,12 +6,15 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { summarize } from '../../shared/summary.ts';
 import { applyFields, listFields, randomizeBody } from '../../shared/requestFields.ts';
-import { testDataTemplate, validateTestData, workflowTarget } from '../../shared/testData.ts';
+import { formatId, highestId, numberTestCases, numberWorkflowSteps } from '../../shared/ids.ts';
+import { randomVariableValue } from '../../shared/randomData.ts';
+import { caseVariables, readTestData, readWorkflowsTestData, testCasesTarget, testDataTemplate, validateTestData, withVariableValues, workflowTarget } from '../../shared/testData.ts';
+import { promptVariables, runVariables } from '../../shared/variables.ts';
 import type { CaseResult, TestCase, Workflow } from '../../shared/types.ts';
 import { validateCase } from '../../shared/validation.ts';
-import { checkUrl, PolicyError } from '../../server/lib/http.ts';
+import { blockedAddress, checkUrl, PolicyError, safeFetch } from '../../server/lib/http.ts';
 import { serviceFromRestUrl, splitRestUrl } from '../../server/lib/rest.ts';
-import { evaluate, fillPathParams, findCycles, jsonPath, maskText } from '../../server/lib/runner.ts';
+import { envVariableAllowed, evaluate, fillPathParams, findCycles, jsonPath, maskText } from '../../server/lib/runner.ts';
 import { parseSoapUiProject } from '../../server/lib/soapui.ts';
 import { parseXml, XmlSafetyError } from '../../server/lib/xml.ts';
 
@@ -46,15 +49,13 @@ describe('Request fields, random data and test data', () => {
   it('maps test data onto a workflow by step and case, and lists every mismatch', () => {
     const w: Workflow = {
       id: 'w', name: 'Flow', description: '', variables: [],
-      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [tc({ id: 'c1', name: 'One', body: soap }), tc({ id: 'c2', name: 'Two' })], caseIds: ['c1'], options: {} }],
+      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [tc({ id: 'c1', testCaseId: 'TC001', name: 'One', body: soap }), tc({ id: 'c2', name: 'Two' })], caseIds: ['c1'], options: {} }],
     };
     const target = workflowTarget(w);
-    const template = testDataTemplate(target);
-    assert.deepEqual(template.variables, { token: '' });
-    assert.deepEqual(template.cases.map((c) => [c.step, c.caseId, Object.keys(c.fields).length]), [[1, 'c1', 5]]);
+    const template = { kind: 'sts-test-data', schemaVersion: 1, target: { type: 'workflow', name: 'Flow' }, variables: {}, cases: [{ step: 1, caseId: 'c1', case: 'One', fields: {} }] };
     const ok = validateTestData({ ...template, variables: { token: 't' }, cases: [{ step: 1, caseId: 'c1', case: 'One', fields: { 'Rq/Id': 42 } }] }, target, 'd.json');
     assert.deepEqual(ok.errors, []);
-    assert.deepEqual(ok.data?.cases[0].fields, { 'Rq/Id': '42' });
+    assert.deepEqual(ok.data?.cases[0], { step: 1, caseId: 'c1', testCaseId: 'TC001', case: 'One', fields: { 'Rq/Id': '42' } });
     const bad = validateTestData({ ...template, target: { type: 'workflow', name: 'Other' }, variables: { nope: 'x' }, cases: [{ step: 1, caseId: 'c2', case: 'Two', fields: {} }, { step: 1, caseId: 'c1', fields: { 'Rq/X': '1' } }] }, target);
     assert.equal(bad.data, undefined);
     assert.equal(bad.errors.length, 4);
@@ -62,7 +63,172 @@ describe('Request fields, random data and test data', () => {
     assert.match(bad.errors.join('\n'), /no test case with id “c2”/);
     assert.match(bad.errors.join('\n'), /field “Rq\/X” does not exist/);
     assert.match(bad.errors.join('\n'), /Variable “nope” is not used/);
-    assert.match(validateTestData({ kind: 'other' }, target).errors[0], /not a Service Test Studio test-data file/);
+    assert.match(validateTestData({ kind: 'other' }, target).errors[0], /not test data the studio can read/);
+  });
+});
+
+describe('Test-case ids, workflow ids and test data by id', () => {
+  // The request from the bug report: 6 elements, but 10 distinct ${variables} (header, body and inside CDATA).
+  const sso = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ser="http://webservices.cashedge.com/services">
+   <soapenv:Header><ser:HomeID>\${baseHomeID}</ser:HomeID><ser:Username>\${adminUser}</ser:Username><ser:Password>\${adminPass}</ser:Password></soapenv:Header>
+   <soapenv:Body><ser:SSOLogin><ser:RqUID>d3de53b5-e981-48af-851b-ff4a5d838448</ser:RqUID>
+   <ser:Payload><![CDATA[INSTITUTION_ID=\${homeId}&USER_FI_NUMBER=\${username}&FIRST_NAME=Stanford&EMAIL=\${emailId}&SSN=\${ssn}&DOB=\${dob}&PHONE=\${phone}&ANUM0=443794&ACCOUNT_NUMBER0=\${acnum}&CE_APPLICATION_CODE=TN]]></ser:Payload>
+   <ser:AgreementAccepted>true</ser:AgreementAccepted></ser:SSOLogin></soapenv:Body></soapenv:Envelope>`;
+  const ssoValues = ['0', 'jsfadmin', 'JsfAdminUser2021$@', '88850102', 'zeroJbBfHCKU', 'gedag@fiserv.com', '0351063920', '01/01/1959', '3666082066', '443794'];
+  const json = '{"user":"${user}","age":${age},"note":"${user} again"}';
+
+  it('numbers cases without a valid or unique id, and keeps one id per case across workflow steps', () => {
+    let n = 7;
+    const next = () => formatId('TC', n++);
+    const out = numberTestCases([tc({ id: 'a', testCaseId: 'TC001' }), tc({ id: 'b' }), tc({ id: 'c', testCaseId: 'TC001' }), tc({ id: 'd', testCaseId: 'x' })], next);
+    assert.deepEqual(out.map((c) => c.testCaseId), ['TC001', 'TC007', 'TC008', 'TC009']);
+    const same = [tc({ testCaseId: 'TC002' })];
+    assert.equal(numberTestCases(same, next), same);
+    assert.equal(highestId(['TC004', 'WF010', 'TC012', undefined], 'TC'), 12);
+    const step = (id: string, file: string, cases: TestCase[]) => ({ id, serviceId: 's', testCaseFile: file, cases, caseIds: cases.map((c) => c.id), options: {} });
+    const steps = numberWorkflowSteps([step('1', 'f', [tc({ id: 'a', testCaseId: 'TC001' })]), step('2', 'f', [tc({ id: 'a', testCaseId: 'TC001' })]), step('3', 'g', [tc({ id: 'z', testCaseId: 'TC001' })])], next);
+    assert.deepEqual(steps.map((s) => s.cases[0].testCaseId), ['TC001', 'TC001', 'TC010']);
+  });
+
+  it('maps {"testCases": {...}} values in order onto the ${variables} of each case, not onto request fields', () => {
+    const cases = [tc({ id: 's', testCaseId: 'TC007', name: 'SSO login', body: sso }), tc({ id: 'u', testCaseId: 'TC008', name: 'User', body: json, path: '/users/{uid}', headers: { 'X-Key': '${apiKey}' } })];
+    const target = testCasesTarget('SSO tests', cases);
+    assert.deepEqual(caseVariables(cases[0]).map((v) => v.name), ['baseHomeID', 'adminUser', 'adminPass', 'homeId', 'username', 'emailId', 'ssn', 'dob', 'phone', 'acnum']);
+    assert.deepEqual(caseVariables(cases[1]).map((v) => [v.name, v.type]), [['uid', 'text'], ['apiKey', 'text'], ['user', 'text'], ['age', 'number']]);
+    assert.deepEqual(testDataTemplate(target), { testCases: { TC007: Array(10).fill(''), TC008: ['', '', '', 0] } });
+    const ok = readTestData({ testCases: { TC007: ssoValues, TC008: ['u1', 'k', 'bob', 41] } }, target, 'd.json');
+    assert.deepEqual(ok.errors, []);
+    assert.equal(ok.data?.cases[0].values?.adminPass, 'JsfAdminUser2021$@');
+    assert.equal(ok.data?.cases[0].values?.acnum, '443794');
+    assert.deepEqual(ok.data?.cases[1].values, { uid: 'u1', apiKey: 'k', user: 'bob', age: '41' });
+    const filled = withVariableValues(cases[0], ok.data?.cases[0].values);
+    assert.match(filled.body, /<ser:Username>jsfadmin<\/ser:Username>/);
+    assert.match(filled.body, /SSN=0351063920&DOB=01\/01\/1959/);
+    assert.deepEqual(runVariables([filled]), []);
+    const partial = readTestData({ testCases: { TC008: ['u1', 'k', 'bob', 41] } }, target);
+    assert.equal(partial.data?.cases.length, 1);
+    assert.match(partial.warnings.join(' '), /No data for TC007/);
+
+    const bad = readTestData({ testCases: { TC007: ssoValues.slice(0, 9), TC008: ['u1', 'k', 'bob', 'forty'], TC009: [1], Oops: [] } }, target);
+    assert.equal(bad.data, undefined);
+    const text = bad.errors.join('\n');
+    assert.match(text, /TC007 \(“SSO login”\): 9 value\(s\) given, but the test case has 10 variable\(s\) — too few\. Give exactly 10 value\(s\) in this order: 1\. \$\{baseHomeID\}, 2\. \$\{adminUser\}/);
+    assert.match(text, /TC008 \(“User”\): value 4 for \$\{age\} must be a number or true\/false .* but it is “forty” \(text\)/);
+    assert.match(text, /TC009: there is no test case with this id/);
+    assert.match(text, /“Oops” is not a test-case id/);
+    assert.deepEqual(bad.report.map((r) => [r.testCaseId, r.status]), [['TC009', 'unknown'], ['Oops', 'unknown'], ['TC007', 'error'], ['TC008', 'error']]);
+    assert.match(readTestData({ testCases: { TC008: ['u1', 'k', { x: 1 }, 2] } }, target).errors[0], /value 3 for \$\{user\} must be a single value/);
+    assert.match(readTestData({ WF001: {} }, target).errors[0], /This is workflow test data \(WF001\)/);
+  });
+
+  it('maps {"WF001": {...}} data for the open workflow only; values extracted by earlier steps are not asked for', () => {
+    const login = tc({ id: 'l', testCaseId: 'TC001', name: 'Login', body: '<a><u>${user}</u></a>', extract: [{ name: 'session', source: 'xmlElement', path: 'S' }] });
+    const pay = tc({ id: 'p', testCaseId: 'TC002', name: 'Pay', body: '<a><s>${session}</s><n>${amount}</n></a>' });
+    const w: Workflow = {
+      id: 'WF002', name: 'Login and pay', description: '', variables: [],
+      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [login, pay], caseIds: ['l', 'p'], options: {} }, { id: 's2', serviceId: 's', testCaseFile: 'f', cases: [login, pay], caseIds: ['p'], options: {} }],
+    };
+    const target = workflowTarget(w);
+    assert.deepEqual(testDataTemplate(target), { WF002: { TC001: [''], TC002: [''] } });
+    const ok = readTestData({ WF001: { TC009: ['x'] }, WF002: { TC001: ['amy'], TC002: [25] } }, target);
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.data?.cases.map((c) => [c.step, c.testCaseId, c.values]), [[1, 'TC001', { user: 'amy' }], [1, 'TC002', { amount: '25' }], [2, 'TC002', { amount: '25' }]]);
+    assert.deepEqual(ok.data?.target, { type: 'workflow', name: 'Login and pay', id: 'WF002' });
+    assert.match(ok.warnings.join(' '), /other workflow\(s\) WF001 is ignored/);
+    assert.match(readTestData({ WF001: {} }, target).errors[0], /no data for the workflow WF002 \(“Login and pay”\)\. It contains: WF001/);
+    assert.match(readTestData({ testCases: {} }, target).errors[0], /This is test data for test cases/);
+    // Data kept with the workflow follows it when the workflow is renamed (matched by id), and is re-checked.
+    assert.deepEqual(validateTestData(ok.data, workflowTarget({ ...w, name: 'Renamed' })).errors, []);
+    const stale = { ...ok.data!, cases: [{ ...ok.data!.cases[0], values: { nope: '1' } }] };
+    assert.match(validateTestData(stale, target).errors[0], /TC001: variable \$\{nope\} is not used by this test case/);
+  });
+
+  it('never asks for or takes test data for a value passed between cases, whatever the order', () => {
+    const accounts = tc({ id: 'a', testCaseId: 'TC010', name: 'Accounts', body: '<a><h>${HomeID}</h><s>${SessionID}</s><n>${acct}</n></a>' });
+    const sso = tc({ id: 's', testCaseId: 'TC011', name: 'SSO', body: '<a><u>${user}</u></a>' });
+    // The workflow variable is taken from a case of a later step: still never asked for and never in the test data.
+    const w: Workflow = {
+      id: 'WF003', name: 'Order', description: '',
+      variables: [{ id: 'v', name: 'SessionID', stepId: 's2', caseId: 's', source: 'xmlElement', path: 'SessionID' }],
+      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [accounts], caseIds: ['a'], options: {} }, { id: 's2', serviceId: 's', testCaseFile: 'g', cases: [sso], caseIds: ['s'], options: {} }],
+    };
+    const target = workflowTarget(w);
+    assert.deepEqual(target.passed, ['SessionID']);
+    assert.deepEqual(target.variables, ['HomeID', 'acct', 'user']);
+    assert.deepEqual(testDataTemplate(target), { WF003: { TC010: ['', ''], TC011: [''] } });
+    assert.deepEqual(readTestData({ WF003: { TC010: ['0', '443794'], TC011: ['jsf'] } }, target).errors, []);
+    assert.match(readTestData({ WF003: { TC010: ['0', 'sid', '443794'] } }, target).errors[0], /3 value\(s\) given, but the test case has 2 variable\(s\) — too many.*1\. \$\{HomeID\}, 2\. \$\{acct\}/);
+    const legacy = { kind: 'sts-test-data', schemaVersion: 1, target: { type: 'workflow', name: 'Order', id: 'WF003' }, variables: {}, cases: [{ step: 1, caseId: 'a', case: 'Accounts', fields: {}, values: { SessionID: 'x' } }] };
+    assert.match(validateTestData(legacy, target).errors[0], /\$\{SessionID\} is passed from the response of another test case/);
+    // A case that extracts the value it also uses is not asked for either.
+    const self = tc({ body: '<a>${token}</a>', extract: [{ name: 'token', source: 'xmlElement', path: 'T' }] });
+    assert.deepEqual(promptVariables([self]).map((v) => v.name), []);
+    assert.deepEqual(runVariables([self]).map((v) => v.name), ['token']);
+  });
+});
+
+describe('Workflow data: random values and one data file for several workflows', () => {
+  it('random values are shaped by the variable name, and numbers where the JSON request needs one', () => {
+    assert.match(randomVariableValue('emailId'), /^user\d{6}@example\.com$/);
+    assert.match(randomVariableValue('ssn'), /^\d{9}$/);
+    assert.match(randomVariableValue('dob'), /^\d{2}\/\d{2}\/(19[5-9]\d|2000)$/);
+    assert.match(randomVariableValue('phone'), /^[1-9]\d{9}$/);
+    assert.match(randomVariableValue('acnum'), /^\d{10}$/);
+    assert.match(randomVariableValue('RqUID'), /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+    assert.match(randomVariableValue('age', true), /^\d+$/);
+    assert.notEqual(randomVariableValue('anything'), randomVariableValue('anything'));
+  });
+
+  it('checks each workflow of a list against its own section of one file', () => {
+    const mk = (id: string, tcId: string): Workflow => ({
+      id, name: `Flow ${id}`, description: '', variables: [],
+      steps: [{ id: 's', serviceId: 's', testCaseFile: id, cases: [tc({ id: 'c', testCaseId: tcId, body: '<a><n>${acct}</n></a>' })], caseIds: ['c'], options: {} }],
+    });
+    const targets = [workflowTarget(mk('WF001', 'TC001')), workflowTarget(mk('WF002', 'TC002')), workflowTarget(mk('WF001', 'TC001'))];
+    const ok = readWorkflowsTestData({ WF001: { TC001: ['1'] }, WF002: { TC002: [2] }, WF009: {} }, targets, 'f.json');
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(Object.keys(ok.data), ['WF001', 'WF002']);
+    assert.deepEqual(ok.data.WF002.cases[0].values, { acct: '2' });
+    assert.match(ok.warnings.join(' '), /Data for WF009 is ignored/);
+    const partial = readWorkflowsTestData({ WF001: { TC001: ['1'] } }, targets);
+    assert.deepEqual(partial.perWorkflow.map((p) => [p.id, p.status]), [['WF001', 'ok'], ['WF002', 'missing']]);
+    assert.match(partial.warnings.join(' '), /No data for WF002/);
+    const bad = readWorkflowsTestData({ WF001: { TC001: [] }, Nope: {} }, targets);
+    assert.match(bad.errors[0], /^WF001 \(“Flow WF001”\): TC001 .*0 value\(s\) given/);
+    assert.match(bad.errors.join(' '), /“Nope” is not a workflow id/);
+    assert.match(readWorkflowsTestData({ WF777: {} }, targets).errors[0], /no data for any of the workflows WF001, WF002\. It contains: WF777/);
+    assert.match(readWorkflowsTestData({ testCases: {} }, targets).errors[0], /test data for test cases/);
+  });
+});
+
+describe('Security fixes (exploits from the security review)', () => {
+  it('SSRF: loopback, link-local/cloud-metadata and unspecified addresses are refused unless the exact host is allow-listed', async () => {
+    for (const ip of ['127.0.0.1', '127.8.9.10', '::1', '169.254.169.254', '0.0.0.0', '::ffff:127.0.0.1', 'fe80::1', '224.0.0.1']) assert.ok(blockedAddress(ip), ip);
+    for (const ip of ['10.1.2.3', '192.168.1.5', '8.8.8.8', '2001:db8::1']) assert.equal(blockedAddress(ip), undefined, ip);
+    assert.match(blockedAddress('10.1.2.3', true) ?? '', /private network/);
+    assert.throws(() => checkUrl('http://127.0.0.1:4199/api/health', ['*']), /resolves to 127\.0\.0\.1, a loopback/);
+    assert.throws(() => checkUrl('http://169.254.169.254/latest/meta-data/', ['*']), PolicyError);
+    assert.throws(() => checkUrl('http://[::1]:80/', ['*']), PolicyError);
+    assert.equal(checkUrl('http://127.0.0.1:4010/x', ['127.0.0.1:4010']).port, '4010');
+    // Host names are resolved and every address is checked before connecting (no DNS rebinding to localhost).
+    await assert.rejects(safeFetch('http://localhost:9/'), /resolves to (127\.0\.0\.1|::1), a loopback/);
+  });
+
+  it('prototype pollution: request field paths never reach inherited properties', () => {
+    const r = applyFields('{"a":{"b":"1"}}', { '__proto__.toString': 'polluted', 'a.constructor.prototype.x': 'y', 'a.toString': 'z' });
+    assert.deepEqual(r.unknown, ['__proto__.toString', 'a.constructor.prototype.x', 'a.toString']);
+    assert.equal(typeof ({} as { toString: unknown }).toString, 'function');
+    assert.equal(({} as Record<string, unknown>).x, undefined);
+  });
+
+  it('XML: a DTD hidden behind a comment that contains "<![CDATA[" is rejected', () => {
+    assert.throws(() => parseXml('<!-- <![CDATA[ --><!DOCTYPE r [<!ENTITY x "y">]><r>&x;</r><!-- ]]> -->', MB), XmlSafetyError);
+    assert.doesNotThrow(() => parseXml('<r><![CDATA[<!DOCTYPE in cdata is text>]]><!-- <!DOCTYPE in a comment --></r>', MB));
+  });
+
+  it('server environment variables can only be read when an administrator allows them', () => {
+    assert.equal(envVariableAllowed('PATH'), false);
+    assert.equal(envVariableAllowed('STS_ADMIN_PASSWORD'), false);
   });
 });
 

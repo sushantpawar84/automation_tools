@@ -794,6 +794,14 @@ legend small { text-transform: none; letter-spacing: 0; color: var(--muted); fon
 .wf-case-opts select { min-width: 10rem; }
 .field > .label { font-weight: 700; font-size: 0.86rem; color: #dfe3ff; }
 .test-data { margin-top: 18px; padding-top: 10px; border-top: 1px dashed #3a3a7a; }
+.td-layout { margin: 8px 0; }
+.td-layout summary { cursor: pointer; font-weight: 600; color: #dfe3ff; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.td-vars { margin: 0; padding-left: 20px; }
+.td-errors { margin-top: 8px; }
+.callout.ok { border-color: var(--neon-green, #39ff9f); box-shadow: 0 0 16px rgb(57 255 159 / 12%); }
+.callout.ok strong { color: var(--neon-green, #39ff9f); }
+.tc-id { font-family: ui-monospace, Consolas, monospace; font-size: 0.8em; padding: 1px 6px; border-radius: 6px; background: #1a1a44; color: var(--neon-cyan); border: 1px solid #34347a; }
 .wf-var { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 10px; padding: 10px; border: 1px dashed #3a3a7a; border-radius: 12px; }
 .wf-var .field { margin: 0; }
 progress { appearance: none; width: 100%; height: 16px; border: 1px solid #3c3c80; border-radius: 999px; overflow: hidden; background: #0b0b24; }
@@ -955,3 +963,16 @@ body:has(.case-dialog[open]) .page-notices { display: none; }
   .result-detail { padding-left: 6px; }
   .legend { grid-template-columns: auto; }
 }
+.env-picker { display: flex; gap: 8px; align-items: center; }
+.env-picker select { flex: 1; min-width: 0; }
+.sch-rows { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.sch-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px; border: 1px dashed #3a3a7a; border-radius: 12px; }
+.sch-row .sch-name { flex: 1 1 260px; }
+.sch-row label { display: inline-flex; gap: 6px; align-items: center; font-size: 0.86rem; }
+.sch-stop { align-self: end; margin-bottom: 14px; }
+.sch-list { display: grid; gap: 12px; }
+.sch-item { padding: 10px 12px; border: 1px solid #2f2f68; border-radius: 12px; background: #0b0b24; }
+.sch-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.dialog.xwide { width: min(1100px, calc(100vw - 24px)); }
+.field.grow { flex: 1 1 340px; margin: 0; }
+.td-per-wf { margin: 6px 0; display: grid; gap: 4px; }
