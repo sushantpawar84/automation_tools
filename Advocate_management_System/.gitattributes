@@ -1,3 +1,0 @@
-# Shell launchers must keep Unix line endings, even in a Windows checkout copied to macOS / Linux.
-*.sh       text eol=lf
-*.command  text eol=lf

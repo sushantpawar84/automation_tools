@@ -1,2 +1,0 @@
-# Python package mirror used by ACMS (see docs\user-guide\SETUP_README.txt)
-https://nexus-dev.onefiserv.net/repository/pypi-proxy/simple

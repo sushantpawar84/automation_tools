@@ -9,13 +9,18 @@ export interface TestDataTarget {
   name: string;
   /** Workflow id (WF001, …) for workflows. */
   id?: string;
-  /** The cases the data may address; `step` is the workflow step number (absent for test-case files). */
-  entries: Array<{ step?: number; tc: TestCase }>;
+  /**
+   * The cases the data may address; `step` is the workflow step number (absent for test-case files). `data` is how a
+   * workflow case gets its values: `prompt` (Run time: from the test data), `random` (never in test data) or `skip`.
+   */
+  entries: Array<{ step?: number; tc: TestCase; data?: CaseDataNeed }>;
   /** Run-time variable names the cases use. */
   variables: string[];
-  /** Variables passed from the response of a case of the target; they are never part of test data. */
+  /** Variables passed from the request or response of a case of the target; they are never part of test data. */
   passed: string[];
 }
+
+export type CaseDataNeed = 'prompt' | 'random' | 'skip';
 
 const label = (t: TestDataFile['target']) => (t.type === 'workflow' ? `workflow “${t.name}”` : `test-case file “${t.name}”`);
 const caseLabel = (step: number | undefined, name: string) => (step ? `Step ${step} · “${name}”` : `“${name}”`);
@@ -75,6 +80,17 @@ export interface DataCase {
   tc: TestCase;
   steps: number[];
   variables: CaseVariable[];
+  /**
+   * What the test data must hold for the case: `required` (a Run-time workflow case with variables), `random` (set to
+   * Random data in every step it runs: no test data), `skipped` (skipped in every step) or `optional`.
+   */
+  need: 'required' | 'random' | 'skipped' | 'optional';
+}
+
+function dataNeed(type: TestDataTarget['type'], modes: Array<CaseDataNeed | undefined>, variables: number): DataCase['need'] {
+  if (type !== 'workflow') return 'optional';
+  if (modes.includes('prompt') || modes.includes(undefined)) return variables ? 'required' : 'optional';
+  return modes.includes('random') ? 'random' : 'skipped';
 }
 
 /**
@@ -86,29 +102,32 @@ export function dataCases(target: TestDataTarget): { cases: DataCase[]; conflict
   const conflicts: string[] = [];
   const unnumbered: string[] = [];
   const supplied = new Set(target.passed);
-  for (const { step, tc } of target.entries) {
+  const modes = new Map<string, Array<CaseDataNeed | undefined>>();
+  for (const { step, tc, data } of target.entries) {
     if (!tc.testCaseId) {
       unnumbered.push(caseLabel(step, tc.name));
       continue;
     }
     const known = byId.get(tc.testCaseId);
+    modes.set(tc.testCaseId, [...(modes.get(tc.testCaseId) ?? []), data]);
     if (!known) {
-      byId.set(tc.testCaseId, { testCaseId: tc.testCaseId, tc, steps: step ? [step] : [], variables: caseVariables(tc, supplied) });
+      byId.set(tc.testCaseId, { testCaseId: tc.testCaseId, tc, steps: step ? [step] : [], variables: caseVariables(tc, supplied), need: 'optional' });
       continue;
     }
     if (known.tc.id !== tc.id || known.tc.body !== tc.body) {
       conflicts.push(`${tc.testCaseId} is used by two different test cases (${caseLabel(known.steps[0], known.tc.name)} and ${caseLabel(step, tc.name)}), so its data cannot be mapped. Load the step again so the case gets its own id.`);
     } else if (step) known.steps.push(step);
   }
-  return { cases: [...byId.values()], conflicts, unnumbered };
+  const cases = [...byId.values()].map((c) => ({ ...c, need: dataNeed(target.type, modes.get(c.testCaseId) ?? [], c.variables.length) }));
+  return { cases, conflicts, unnumbered };
 }
 
 /**
- * A test-data file with one empty value per variable of every case, in the user format:
+ * A test-data file with one empty value per variable of every case that takes test data (not Random data), in the user format:
  * {"testCases": {"TC001": [...]}} for test cases, {"WF001": {"TC001": [...]}} for a workflow.
  */
 export function testDataTemplate(target: TestDataTarget): Record<string, Record<string, Array<string | number>>> {
-  const section = Object.fromEntries(dataCases(target).cases.map((c) => [c.testCaseId, c.variables.map((v) => (v.type === 'number' ? 0 : ''))]));
+  const section = Object.fromEntries(dataCases(target).cases.filter((c) => c.need !== 'random').map((c) => [c.testCaseId, c.variables.map((v) => (v.type === 'number' ? 0 : ''))]));
   return target.type === 'workflow' ? { [target.id || 'WF001']: section } : { testCases: section };
 }
 
@@ -133,7 +152,7 @@ export interface TestDataCheck {
   errors: string[];
   warnings: string[];
   /** One row per test case of the target, plus one per unknown test-case id in the file. */
-  report: Array<{ testCaseId: string; name: string; steps: number[]; status: 'ok' | 'error' | 'noData' | 'unknown'; values: number; expected: number; problems: string[] }>;
+  report: Array<{ testCaseId: string; name: string; steps: number[]; status: 'ok' | 'error' | 'noData' | 'unknown' | 'random' | 'skipped'; values: number; expected: number; problems: string[] }>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -197,9 +216,25 @@ export function readTestData(input: unknown, target: TestDataTarget, fileName?: 
   }
   for (const c of cases) {
     const who = `${c.testCaseId} (“${c.tc.name}”${c.steps.length ? `, step ${c.steps.join(', ')}` : ''})`;
-    const row = { testCaseId: c.testCaseId, name: c.tc.name, steps: c.steps, values: 0, expected: c.variables.length, problems: [] as string[] };
+    const row = { testCaseId: c.testCaseId, name: c.tc.name, steps: c.steps, values: 0, expected: c.need === 'random' ? 0 : c.variables.length, problems: [] as string[] };
+    const stepWord = c.steps.length > 1 ? `steps ${c.steps.join(', ')}` : `step ${c.steps.join(', ')}`;
+    if (c.need === 'random') {
+      // Random data fills the case's variables on every run, so the file must not give values for it.
+      if (!Object.hasOwn(section, c.testCaseId)) report.push({ ...row, status: 'random' });
+      else {
+        const problem = `${who}: its Request data is “Random data” in ${stepWord}, so it takes no test data. Remove "${c.testCaseId}" from the file, or set its Request data to “Run time”.`;
+        errors.push(problem);
+        report.push({ ...row, status: 'error', values: Array.isArray(section[c.testCaseId]) ? (section[c.testCaseId] as unknown[]).length : 0, problems: [problem] });
+      }
+      continue;
+    }
     if (!Object.hasOwn(section, c.testCaseId)) {
-      report.push({ ...row, status: 'noData' });
+      if (c.need === 'required') {
+        const list = c.variables.map((v, i) => `${i + 1}. \${${v.name}}`).join(', ');
+        const problem = `${who}: no data in the file. Its Request data is “Run time” in ${stepWord}, so the file must give its ${c.variables.length} value(s) in this order: ${list}. Add "${c.testCaseId}": [${c.variables.map((v) => `"<${v.name}>"`).join(', ')}], or set its Request data to “Random data”.`;
+        errors.push(problem);
+        report.push({ ...row, status: 'error', problems: [problem] });
+      } else report.push({ ...row, status: c.need === 'skipped' ? 'skipped' : c.variables.length ? 'noData' : 'ok' });
       continue;
     }
     const values = section[c.testCaseId];
@@ -229,7 +264,7 @@ export function readTestData(input: unknown, target: TestDataTarget, fileName?: 
     report.push({ ...row, status: problems.length ? 'error' : 'ok', problems });
     if (!problems.length) for (const step of c.steps.length ? c.steps : [undefined]) mapped.push({ ...(step ? { step } : {}), caseId: c.tc.id, testCaseId: c.testCaseId, case: c.tc.name, fields: {}, values: vars });
   }
-  const missing = report.filter((r) => r.status === 'noData');
+  const missing = report.filter((r) => r.status === 'noData' && r.expected > 0);
   if (missing.length) warnings.push(`No data for ${missing.map((r) => r.testCaseId).join(', ')}: ${missing.length > 1 ? 'their variables come' : 'its variables come'} from the environment or are asked for when the run starts.`);
   if (errors.length) return { errors, warnings, report };
   const order = new Map(target.entries.map((e, i) => [`${e.step ?? ''}#${e.tc.id}`, i]));
@@ -339,6 +374,8 @@ export function validateTestData(input: unknown, target: TestDataTarget, fileNam
       const step = target.type === 'workflow' ? Number(c.step) : undefined;
       if (target.type === 'workflow' && (!Number.isInteger(step) || step! < 1)) return void errors.push(`${where} (“${c.case ?? c.caseId}”): "step" must be the workflow step number.`);
       const entry = target.entries.find((e) => e.step === step && e.tc.id === c.caseId);
+      // Kept data for a case that is now set to Random data no longer applies; it is left out.
+      if (entry?.data === 'random') return;
       if (!entry) {
         const sameName = target.entries.filter((e) => e.tc.name === c.case && (step === undefined || e.step === step));
         return void errors.push(
@@ -364,7 +401,7 @@ export function validateTestData(input: unknown, target: TestDataTarget, fileNam
         for (const [n, v] of Object.entries(c.values ?? {})) {
           const value = text(v);
           if (!names.includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: variable \${${n}} is not used by this test case.${names.length ? ` Variables: ${names.map((x) => `\${${x}}`).join(', ')}.` : ''}`);
-          else if (target.passed.includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: \${${n}} is passed from the response of another test case, so it cannot be given in test data.`);
+          else if (target.passed.includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: \${${n}} is passed from the request or response of another test case, so it cannot be given in test data.`);
           else if (value === undefined) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: the value of \${${n}} must be text, a number or true/false.`);
           else values[n] = value;
         }
@@ -393,8 +430,9 @@ export function workflowTarget(w: Pick<Workflow, 'name' | 'steps' | 'variables'>
   w.steps.forEach((s, i) => {
     for (const tc of s.cases.filter((c) => s.caseIds.includes(c.id))) {
       const extra = w.variables.filter((v) => v.stepId === s.id && v.caseId === tc.id).map((v) => ({ name: v.name, source: v.source, path: v.path, from: v.from ?? 'response' }));
-      const withExtract = { ...tc, enabled: tc.enabled && !s.options?.[tc.id]?.skip, extract: [...tc.extract, ...extra] };
-      entries.push({ step: i + 1, tc: withExtract });
+      const opt = s.options?.[tc.id];
+      const withExtract = { ...tc, enabled: tc.enabled && !opt?.skip, extract: [...tc.extract, ...extra] };
+      entries.push({ step: i + 1, tc: withExtract, data: opt?.skip || !tc.enabled ? 'skip' : opt?.data === 'random' ? 'random' : 'prompt' });
       withExtracts.push(withExtract);
     }
   });

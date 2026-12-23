@@ -363,7 +363,7 @@ export function RunWorkflowPage() {
                             <td><code>{p.id}</code></td>
                             <td>{p.name}</td>
                             <td>{p.status === 'ok' ? <Badge tone="good">✓ OK</Badge> : p.status === 'error' ? <Badge tone="bad">✗ Problem</Badge> : <Badge tone="neutral">No data in the file</Badge>}</td>
-                            <td>{p.check?.report.map((x) => `${x.testCaseId}: ${x.status === 'ok' ? `${x.values} of ${x.expected}` : x.status === 'noData' ? 'no data' : x.status === 'unknown' ? 'unknown id' : 'problem'}`).join(' · ')}</td>
+                            <td>{p.check?.report.map((x) => `${x.testCaseId}: ${x.status === 'ok' ? `${x.values} of ${x.expected}` : x.status === 'noData' ? 'no data' : x.status === 'random' ? 'random data' : x.status === 'skipped' ? 'skipped' : x.status === 'unknown' ? 'unknown id' : 'problem'}`).join(' · ')}</td>
                           </tr>
                         ))}
                       </tbody>

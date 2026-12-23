@@ -7,13 +7,16 @@ applyTo: "ServiceTestStudio/**"
 The studio has an automated UI suite in `ServiceTestStudio/tests/e2e` (Playwright + installed Chrome, mock services in
 `tests/mock-server.ts`) and unit tests in `tests/unit`.
 
-- **After any file change** in `ServiceTestStudio` (server, client, shared code, styles, tests, scripts), **ask the user
-  which E2E suite to run before finishing**, using the ask-user tool with these choices:
-  - **Full E2E regression** - every test of every page and feature (recommended for new features, refactoring, server or
-    data-format changes): `powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite full`
-  - **Sanity E2E** - only the tests tagged `@sanity`, a quick check that each core feature still works (fine for small,
-    local fixes): `powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite sanity`
-  - **Skip** - only when the user explicitly chooses it.
+- **After any file change** in `ServiceTestStudio` (server, client, shared code, styles, tests, scripts), **always ask the
+  user which E2E suite to run before finishing**, using the ask-user tool with exactly these choices, and **run only what
+  the user chooses**:
+  - **Full E2E (silent and UI)** - every test of every page and feature, first headless, then in a visible Chrome window
+    with the UI screenshot report (recommended for new features, refactoring, server or data-format changes):
+    `powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite full`, then
+    `powershell -ExecutionPolicy Bypass -File .\scripts\run_e2e.ps1 -Suite full -Headed -SkipBuild`
+  - **Sanity E2E (silent and UI)** - only the tests tagged `@sanity`, headless and then headed with the screenshot report
+    (fine for small, local fixes): `... -Suite sanity`, then `... -Suite sanity -Headed -SkipBuild`
+  - **Skip** - run no E2E suite.
 - Run the chosen suite from `ServiceTestStudio`, report the pass/fail summary, and fix failures before calling the work done.
   Also run `npm run typecheck` and `npm run test:unit` for code changes.
 - **When a new feature is added**, add E2E tests for it to `tests/e2e/regression.spec.ts` (tag the core happy path with

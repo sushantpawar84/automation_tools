@@ -77,6 +77,16 @@ writes a file with one empty value per variable (samples: [docs/testCase_sample.
 [docs/workflow_sample.json](docs/workflow_sample.json)). Test-data values apply to that case only and take precedence
 over the environment; variables filled by the test data are **not asked for** when the run starts.
 
+**What a workflow's data file contains** (checked by **✓ Verify data file…** and **⬆ Upload test data…**, every problem
+named with its test-case id):
+
+1. **No entry for a test case whose *Request data* is *Random data*** — it gets new random values on every run. An entry
+   for it is rejected ("its Request data is “Random data”… Remove "TC002" from the file, or set its Request data to “Run time”").
+2. **No value for a variable passed from the request or response of another test case** — the run fills it.
+3. **An entry for every *Run time* test case** that still has variables after 1 and 2, with exactly those values in
+   order. A missing entry is rejected ("no data in the file. Its Request data is “Run time”…", with the values it needs).
+   Skipped cases need no entry. The template and the data layout follow the same rules.
+
 Test cases (*Run tests* page):
 
 ```json

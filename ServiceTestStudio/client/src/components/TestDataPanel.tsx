@@ -22,6 +22,8 @@ const STATUS: Record<TestDataCheck['report'][number]['status'], { tone: 'good' |
   error: { tone: 'bad', text: '✗ Problem' },
   noData: { tone: 'neutral', text: 'No data — saved values' },
   unknown: { tone: 'bad', text: '✗ Unknown id' },
+  random: { tone: 'neutral', text: 'Random data — no test data' },
+  skipped: { tone: 'neutral', text: 'Skipped — not run' },
 };
 
 /**
@@ -129,7 +131,7 @@ export function TestDataPanel({ target, data, onChange, templateName, help, idPr
                     <td>{c.tc.name}</td>
                     {target.type === 'workflow' && <td>{c.steps.join(', ')}</td>}
                     <td>
-                      {c.variables.length === 0 ? <span className="muted">no {'${variables}'}: use []</span> : (
+                      {c.need === 'random' ? <span className="muted">Random data — leave this test case out of the file</span> : c.variables.length === 0 ? <span className="muted">no {'${variables}'}: use []</span> : (
                         <ol className="td-vars">
                           {c.variables.map((v) => <li key={v.name}><code>{`\${${v.name}}`}</code>{v.type === 'number' && <span className="muted"> (number)</span>}</li>)}
                         </ol>
@@ -166,7 +168,7 @@ export function TestDataPanel({ target, data, onChange, templateName, help, idPr
                     <tr key={r.testCaseId}>
                       <td><code>{r.testCaseId}</code></td>
                       <td>{r.name}</td>
-                      <td>{r.status === 'unknown' ? r.values : r.status === 'noData' ? `— of ${r.expected}` : `${r.values} of ${r.expected}`}</td>
+                      <td>{r.status === 'unknown' ? r.values : r.status === 'random' || r.status === 'skipped' ? '—' : r.status === 'noData' ? `— of ${r.expected}` : `${r.values} of ${r.expected}`}</td>
                       <td><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].text}</Badge></td>
                     </tr>
                   ))}

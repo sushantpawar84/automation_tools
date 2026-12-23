@@ -159,7 +159,7 @@ describe('Test-case ids, workflow ids and test data by id', () => {
     assert.deepEqual(readTestData({ WF003: { TC010: ['0', '443794'], TC011: ['jsf'] } }, target).errors, []);
     assert.match(readTestData({ WF003: { TC010: ['0', 'sid', '443794'] } }, target).errors[0], /3 value\(s\) given, but the test case has 2 variable\(s\) — too many.*1\. \$\{HomeID\}, 2\. \$\{acct\}/);
     const legacy = { kind: 'sts-test-data', schemaVersion: 1, target: { type: 'workflow', name: 'Order', id: 'WF003' }, variables: {}, cases: [{ step: 1, caseId: 'a', case: 'Accounts', fields: {}, values: { SessionID: 'x' } }] };
-    assert.match(validateTestData(legacy, target).errors[0], /\$\{SessionID\} is passed from the response of another test case/);
+    assert.match(validateTestData(legacy, target).errors[0], /\$\{SessionID\} is passed from the request or response of another test case/);
     // A case that extracts the value it also uses is not asked for either.
     const self = tc({ body: '<a>${token}</a>', extract: [{ name: 'token', source: 'xmlElement', path: 'T' }] });
     assert.deepEqual(promptVariables([self]).map((v) => v.name), []);
@@ -177,6 +177,30 @@ describe('Workflow data: random values and one data file for several workflows',
     assert.match(randomVariableValue('RqUID'), /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
     assert.match(randomVariableValue('age', true), /^\d+$/);
     assert.notEqual(randomVariableValue('anything'), randomVariableValue('anything'));
+  });
+
+  it('workflow data leaves out Random-data cases and passed values, and must cover every Run-time case', () => {
+    const login = tc({ id: 'l', testCaseId: 'TC001', name: 'Login', body: '<a><u>${user}</u><p>${pin}</p></a>' });
+    const rnd = tc({ id: 'r', testCaseId: 'TC002', name: 'Register', body: '<a><e>${email}</e></a>' });
+    const pay = tc({ id: 'p', testCaseId: 'TC003', name: 'Pay', body: '<a><u>${sameUser}</u><n>${amount}</n></a>' });
+    const off = tc({ id: 'o', testCaseId: 'TC004', name: 'Audit', body: '<a>${note}</a>' });
+    const w: Workflow = {
+      id: 'WF005', name: 'Modes', description: '',
+      // ${sameUser} is taken from the request of Login: never in the data.
+      variables: [{ id: 'v', name: 'sameUser', stepId: 's1', caseId: 'l', from: 'request', source: 'variable', path: 'user' }],
+      steps: [{ id: 's1', serviceId: 's', testCaseFile: 'f', cases: [login, rnd, pay, off], caseIds: ['l', 'r', 'p', 'o'], options: { r: { data: 'random', skip: false }, o: { data: 'prompt', skip: true } } }],
+    };
+    const target = workflowTarget(w);
+    assert.deepEqual(testDataTemplate(target), { WF005: { TC001: ['', ''], TC003: [''], TC004: [''] } });
+    const ok = readTestData({ WF005: { TC001: ['amy', '1234'], TC003: [25] } }, target);
+    assert.deepEqual(ok.errors, []);
+    assert.deepEqual(ok.report.map((r) => [r.testCaseId, r.status]), [['TC001', 'ok'], ['TC002', 'random'], ['TC003', 'ok'], ['TC004', 'skipped']]);
+    assert.deepEqual(ok.data?.cases.map((c) => c.testCaseId), ['TC001', 'TC003']);
+    const bad = readTestData({ WF005: { TC001: ['amy', '1234'], TC002: ['x@y.z'] } }, target);
+    assert.equal(bad.data, undefined);
+    assert.match(bad.errors.join('\n'), /TC002 \(“Register”, step 1\): its Request data is “Random data” in step 1, so it takes no test data\. Remove "TC002" from the file/);
+    assert.match(bad.errors.join('\n'), /TC003 \(“Pay”, step 1\): no data in the file\. Its Request data is “Run time” in step 1, so the file must give its 1 value\(s\) in this order: 1\. \$\{amount\}/);
+    assert.match(readTestData({ WF005: { TC001: ['amy', '1234', 'amy'], TC003: [25] } }, target).errors[0], /TC001 .*too many.*1\. \$\{user\}, 2\. \$\{pin\}/);
   });
 
   it('checks each workflow of a list against its own section of one file', () => {
