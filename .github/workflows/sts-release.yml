@@ -1,0 +1,160 @@
+name: Service Test Studio Windows and macOS releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ServiceTestStudio/**'
+      - '.github/workflows/sts-release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sts-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: 0.${{ github.run_id }}.${{ github.run_attempt }}
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            target: windows_x64
+            arch: x64
+          - runner: macos-15
+            target: macos_arm64
+            arch: arm64
+          - runner: macos-15-intel
+            target: macos_x64
+            arch: x64
+    defaults:
+      run:
+        working-directory: ServiceTestStudio
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          architecture: ${{ matrix.arch }}
+          cache: npm
+          cache-dependency-path: ServiceTestStudio/package-lock.json
+      - name: Verify native runtime architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node --input-type=module -e "import assert from 'node:assert/strict'; assert.equal(process.arch, process.env.EXPECTED_ARCH)"
+      - name: Install locked dependencies
+        run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
+      - name: Build and type-check
+        run: npm run build
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Install regression browser
+        if: matrix.target == 'windows_x64'
+        run: npx playwright install chromium
+      - name: Full E2E regression (silent and UI)
+        if: matrix.target == 'windows_x64'
+        env:
+          PW_CHANNEL: chromium
+          STS_E2E_SCREENSHOTS: '1'
+        run: |
+          npm run test:e2e
+          npm run test:e2e -- --headed
+      - name: Build portable ZIP and SHA-256 checksum
+        run: node scripts/build-release.mjs "$RELEASE_VERSION"
+      - name: Verify the extracted package with its bundled runtime
+        run: npm run test:release -- "dist/STS_${RELEASE_VERSION}_${{ matrix.target }}.zip" "$RELEASE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}
+          path: |
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}.zip
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish complete release to builds_tutorials
+    needs: build
+    if: github.repository == 'sushantpawar84/automation_tools' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require destination write credentials
+        env:
+          BUILDS_KEY: ${{ secrets.STS_BUILDS_SSH_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$BUILDS_KEY" ]; then
+            echo "::error::Set STS_BUILDS_SSH_KEY in automation_tools Actions secrets and add its public key as a write-enabled deploy key on builds_tutorials. ZIPs remain available in this run's artifacts."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: STS_${{ env.RELEASE_VERSION }}_*
+          path: incoming
+          merge-multiple: true
+      - name: Verify all three archives before publishing
+        shell: bash
+        run: |
+          cd incoming
+          for target in windows_x64 macos_arm64 macos_x64; do
+            archive="STS_${RELEASE_VERSION}_${target}.zip"
+            if [ ! -f "$archive" ] || [ ! -f "$archive.sha256" ]; then
+              echo "::error::All platforms must be built for this attempt. Choose Re-run all jobs, not Re-run failed jobs."
+              exit 1
+            fi
+            sha256sum --check "$archive.sha256"
+            unzip -tq "$archive"
+            test "$(unzip -p "$archive" ServiceTestStudio/VERSION.txt | tr -d '\r')" = "$RELEASE_VERSION"
+            test "$(stat -c%s "$archive")" -lt 99614720
+          done
+          test "$(find . -type f | wc -l)" -eq 6
+      - name: Check out the destination repository
+        uses: actions/checkout@v4
+        with:
+          repository: sushantpawar84/builds_tutorials
+          ref: main
+          ssh-key: ${{ secrets.STS_BUILDS_SSH_KEY }}
+          path: published
+          fetch-depth: 0
+      - name: Commit only this release and push
+        working-directory: published
+        shell: bash
+        run: |
+          target="Service_Test_Studio/builds"
+          mkdir -p "$target"
+          for platform in windows_x64 macos_arm64 macos_x64; do
+            archive="STS_${RELEASE_VERSION}_${platform}.zip"
+            test ! -e "$target/$archive"
+            test ! -e "$target/$archive.sha256"
+            cp "../incoming/$archive" "../incoming/$archive.sha256" "$target/"
+            git add -- "$target/$archive" "$target/$archive.sha256"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish Service Test Studio $RELEASE_VERSION for Windows and macOS" \
+            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "Published STS $RELEASE_VERSION: https://github.com/sushantpawar84/builds_tutorials/tree/main/$target" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Publishing failed after three attempts. Check deploy-key permissions and destination branch rules."
+              exit 1
+            fi
+            git fetch origin main
+            git rebase origin/main
+          done
