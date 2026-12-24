@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Project, Run, RunListItem, Schedule, TestCase, TestCaseFile, Workflow } from '../../shared/types.ts';
 import { installFilePickers, queueOpen, savedFile, saveNextAs } from './files.ts';
 import { E2E_ADMIN_PASSWORD } from './global-setup.ts';
+import packageInfo from '../../package.json' with { type: 'json' };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(here, '..', 'fixtures', 'sample-soapui-project.xml');
@@ -19,6 +20,14 @@ test.describe.configure({ mode: 'serial' });
 
 // Test cases and workflows are saved to (and opened from) files on the user's computer; the native dialogs are replaced by in-memory files.
 test.beforeEach(async ({ page }) => installFilePickers(page));
+
+test('release: reports the package version and serves the built UI @sanity', async ({ request, page }) => {
+  const response = await request.get('/api/health');
+  expect(response.ok()).toBeTruthy();
+  expect(await response.json()).toMatchObject({ ok: true, version: packageInfo.version, build: expect.any(String) });
+  await page.goto('/');
+  await expect(page.locator('main h1')).toBeVisible();
+});
 
 /** Files "saved on disk" by earlier tests (each test starts with a fresh browser page). */
 const disk: Record<string, unknown> = {};

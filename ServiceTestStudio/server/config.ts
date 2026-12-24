@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import packageInfo from '../package.json' with { type: 'json' };
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -58,5 +59,5 @@ export const config = {
   sessionMaxHours: int(process.env.STS_SESSION_MAX_HOURS, 72),
   /** Set when the studio is served over HTTPS (e.g. behind a TLS proxy) so the session cookie is marked Secure. */
   secureCookies: /^(1|true|yes)$/i.test(process.env.STS_SECURE_COOKIES ?? ''),
-  version: '0.2.0',
+  version: packageInfo.version,
 };
