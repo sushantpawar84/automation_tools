@@ -66,11 +66,11 @@ jobs:
     steps:
       - name: Require destination write credentials
         env:
-          BUILDS_TOKEN: ${{ secrets.ORQESTRA_BUILDS_TOKEN }}
+          BUILDS_KEY: ${{ secrets.ORQESTRA_BUILDS_SSH_KEY }}
         shell: bash
         run: |
-          if [ -z "$BUILDS_TOKEN" ]; then
-            echo "::error::Set ORQESTRA_BUILDS_TOKEN in automation_tools Actions secrets: Contents read/write on sushantpawar84/builds_tutorials. The built ZIPs remain in this run's artifacts."
+          if [ -z "$BUILDS_KEY" ]; then
+            echo "::error::Set ORQESTRA_BUILDS_SSH_KEY in automation_tools Actions secrets and add its public key as a write-enabled deploy key on builds_tutorials. The built ZIPs remain in this run's artifacts."
             exit 1
           fi
       - uses: actions/download-artifact@v4
@@ -99,7 +99,7 @@ jobs:
         with:
           repository: sushantpawar84/builds_tutorials
           ref: main
-          token: ${{ secrets.ORQESTRA_BUILDS_TOKEN }}
+          ssh-key: ${{ secrets.ORQESTRA_BUILDS_SSH_KEY }}
           path: published
       - name: Commit only this version's dist files and push
         working-directory: published

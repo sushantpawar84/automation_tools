@@ -129,5 +129,5 @@ when built on Windows. Builds do not bundle Python or install dependencies. Exis
 
 The repository-level `.github/workflows/orqestra-release.yml` builds on Windows and macOS runners, tests the extracted
 server, and uploads archives/checksums. A dependent publish job verifies both outputs and pushes them to
-`sushantpawar84/builds_tutorials` using `ORQESTRA_BUILDS_TOKEN`, scoped only to that destination. Main-branch releases
+`sushantpawar84/builds_tutorials` using the `ORQESTRA_BUILDS_SSH_KEY` deploy key, scoped only to that destination. Main-branch releases
 use `6.<run_id>.<run_attempt>` rather than modifying source files or tags. See the root README for setup and retry rules.

@@ -66,11 +66,13 @@ The [ORQESTRA release workflow](../.github/workflows/orqestra-release.yml) runs 
 Windows and macOS runners test the extracted application before building. Both builds share version
 `6.<GitHub run ID>.<run attempt>`, so every new run and full rerun has a new version.
 
-One-time setup in **sushantpawar84/automation_tools > Settings > Secrets and variables > Actions**:
-1. Add a repository secret named **`ORQESTRA_BUILDS_TOKEN`**. Use a fine-grained PAT limited to
-   **sushantpawar84/builds_tutorials**, with **Contents: read and write** (and required organization approval, if any).
-   The workflow's normal `GITHUB_TOKEN` cannot push to another repository.
-2. Ensure that token's account can push to the destination `main` branch under its branch-protection rules.
+One-time setup (or key rotation):
+1. Generate a dedicated SSH key pair without a passphrase. Add the public key to
+   **sushantpawar84/builds_tutorials > Settings > Deploy keys** with **Allow write access** enabled.
+2. Store its private key as **`ORQESTRA_BUILDS_SSH_KEY`** in
+   **sushantpawar84/automation_tools > Settings > Secrets and variables > Actions**.
+   This key only grants access to the destination repository; no personal login token is stored in the workflow.
+   Ensure destination branch-protection rules permit its push to `main`. Revoke the old deploy key after rotation.
 3. Commit/push the workflow and application changes to the source repository's `main` branch.
 
 After both builds pass, the workflow verifies checksums and versions and commits **only the two ZIPs and their
