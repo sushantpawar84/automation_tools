@@ -1,0 +1,15 @@
+{
+  "cookies": [
+    {
+      "name": "sts_session",
+      "value": "ilR0Cav6REu_GjFze0V34Ro3k1VNe6uZb4nTkKwPoFs",
+      "domain": "127.0.0.1",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Strict"
+    }
+  ],
+  "origins": []
+}

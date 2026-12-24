@@ -1,0 +1,259 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Service Test Studio — UI E2E screenshot report</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:24px;background:#f6f7fb;color:#1c1f2a}h1{margin:0 0 4px}
+.summary{margin:8px 0 18px}.summary b{margin-right:14px}.muted{color:#667}
+.test{background:#fff;border:1px solid #dde;border-left:6px solid #2e9d5b;border-radius:10px;padding:12px 16px;margin:14px 0}
+.test.failed,.test.timedOut,.test.interrupted{border-left-color:#c62f3c}.test.skipped{border-left-color:#999}
+h2{font-size:1.05rem;margin:0 0 8px}h2 small{color:#667;font-weight:normal}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.8rem;color:#fff;background:#2e9d5b}
+.badge.failed,.badge.timedOut,.badge.interrupted{background:#c62f3c}.badge.skipped{background:#888}
+.error{color:#c62f3c;font-family:Consolas,monospace;font-size:.85rem}
+.shots{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;width:340px}
+img{width:100%;border:1px solid #ccd;border-radius:6px}figcaption{font-size:.85rem;color:#445;margin-top:4px}
+ol.toc{columns:2;font-size:.9rem}ol.toc li.failed a{color:#c62f3c}
+</style></head><body>
+<h1>Service Test Studio — UI E2E screenshot report</h1>
+<p class="muted">Run started 22/12/2026, 12:15:27 pm · overall result: <b>passed</b> · 85 screenshot(s). Click a screenshot to open it full size.</p>
+<p class="summary"><b>48 test(s)</b><b>✓ 48 passed</b><b>✗ 0 failed</b><b>0 skipped</b></p>
+<ol class="toc"><li class="passed"><a href="#t1">1. security: CSP headers are sent and cross-site API writes are rejected @sanity</a> — Passed</li><li class="passed"><a href="#t2">2. home page guides new users through the workflow</a> — Passed</li><li class="passed"><a href="#t3">3. AC-01: imports a SoapUI project after a preview and detects duplicates @sanity</a> — Passed</li><li class="passed"><a href="#t4">4. AC-09: rejects unsafe XML during import without saving anything</a> — Passed</li><li class="passed"><a href="#t5">5. AC-02: creates a SOAP service from a WSDL URL with schema-based request templates</a> — Passed</li><li class="passed"><a href="#t6">6. AC-09: blocks WSDLs on hosts that are not allow-listed, including via redirects</a> — Passed</li><li class="passed"><a href="#t7">7. environments: creates an environment with a server-side secret variable @sanity</a> — Passed</li><li class="passed"><a href="#t8">8. AC-04: creates a case on the fly, saves to a file, reopens it, saves a copy, saves back and discards changes @sanity</a> — Passed</li><li class="passed"><a href="#t9">9. AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies @sanity</a> — Passed</li><li class="passed"><a href="#t10">10. AC-06/09: cancellation, transport errors and secret masking are reported correctly</a> — Passed</li><li class="passed"><a href="#t11">11. run tests: the service URL defaults to the environment and can be changed from a list or typed for one run @sanity</a> — Passed</li><li class="passed"><a href="#t12">12. AC-08: the overall report shows correct counts, chart and drill-down, and exports</a> — Passed</li><li class="passed"><a href="#t13">13. GEN: deep analysis follows every layer, resolves status codes and creates runnable cases with sample data</a> — Passed</li><li class="passed"><a href="#t14">14. the case editor fills a request with sample data, and unsaved work is protected</a> — Passed</li><li class="passed"><a href="#t15">15. Studio Library: Save in Studio Library keeps test cases for the session across services and reloads, workflows use them, and sign-out clears them @sanity</a> — Passed</li><li class="passed"><a href="#t16">16. bulk &quot;Mark selected ready&quot; applies only to high/medium-confidence generated cases without problems</a> — Passed</li><li class="passed"><a href="#t17">17. starting a run asks for run-time variable values, which can be skipped</a> — Passed</li><li class="passed"><a href="#t18">18. run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity</a> — Passed</li><li class="passed"><a href="#t19">19. SoapUI test steps can be imported as draft cases; unsupported steps are listed</a> — Passed</li><li class="passed"><a href="#t20">20. AC-10: layouts are usable at 320, 768 and 1280 px without page-level horizontal scrolling</a> — Passed</li><li class="passed"><a href="#t21">21. every page except Home has a Back button that returns to the previous page within the app</a> — Passed</li><li class="passed"><a href="#t22">22. keyboard users can skip to content and operate the main workflow controls</a> — Passed</li><li class="passed"><a href="#t23">23. test cases and workflows are never stored in the studio, only in files on the user’s computer</a> — Passed</li><li class="passed"><a href="#t24">24. services: loads a REST service directly from its URL</a> — Passed</li><li class="passed"><a href="#t25">25. codebase directory: is validated and saved from the Environments page</a> — Passed</li><li class="passed"><a href="#t26">26. codebase directory: a linked directory is locked until it is delinked after confirmation</a> — Passed</li><li class="passed"><a href="#t27">27. test cases: Save as, Export and Delete apply to the ticked cases; Discard restores them</a> — Passed</li><li class="passed"><a href="#t28">28. workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity</a> — Passed</li><li class="passed"><a href="#t29">29. workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity</a> — Passed</li><li class="passed"><a href="#t30">30. test cases get unique test-case ids (TC…) that are shown and saved with the file; copies get their own id @sanity</a> — Passed</li><li class="passed"><a href="#t31">31. workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity</a> — Passed</li><li class="passed"><a href="#t32">32. workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity</a> — Passed</li><li class="passed"><a href="#t33">33. workflows: a value passed from one response to the next request is never asked for at run time and never part of the test data @sanity</a> — Passed</li><li class="passed"><a href="#t34">34. run tests: test data {&quot;testCases&quot;: {&quot;TC…&quot;: [values]}} fills the ${variables} of each case without asking at run time; wrong data is rejected with the test-case id</a> — Passed</li><li class="passed"><a href="#t35">35. test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity</a> — Passed</li><li class="passed"><a href="#t36">36. an open page that runs an older version of the studio asks the user to reload</a> — Passed</li><li class="passed"><a href="#t37">37. run tests: saved test cases can be picked from a list, and their uploaded test data stays with them for the session @sanity</a> — Passed</li><li class="passed"><a href="#t38">38. workflows: workflows opened or saved in the session are listed and can be opened on the Workflows and Run workflow pages @sanity</a> — Passed</li><li class="passed"><a href="#t39">39. environments: one environment is the default and is pre-selected on the run pages; it can be set on the Environments and Run pages @sanity</a> — Passed</li><li class="passed"><a href="#t40">40. workflows: opening a test-case or test-data file as a workflow, while a workflow is open, explains what the file is and keeps the open workflow</a> — Passed</li><li class="passed"><a href="#t41">41. workflows: several workflows run one after another, now or from a chosen time, on the server; schedules can be cancelled @sanity</a> — Passed</li><li class="passed"><a href="#t42">42. run workflow: one test-data file for all workflows of the list is checked per workflow id @sanity</a> — Passed</li><li class="passed"><a href="#t43">43. workflows: a value can be taken from the request of a case, as well as from its response, and used in a later step @sanity</a> — Passed</li><li class="passed"><a href="#t44">44. workflows: &quot;Read from: Variable&quot; passes the value a ${variable} had in a request; it only goes with &quot;Value from: Request&quot; and switching asks first @sanity</a> — Passed</li><li class="passed"><a href="#t45">45. workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed</a> — Passed</li><li class="passed"><a href="#t46">46. users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity</a> — Passed</li><li class="passed"><a href="#t47">47. users: an administrator acts on behalf of a user and switches back</a> — Passed</li><li class="passed"><a href="#t48">48. codebase directory: the SOAP and REST class naming is saved per user</a> — Passed</li></ol>
+  <section class="test passed" id="t1">
+    <h2><span class="badge passed">Passed</span> 1. security: CSP headers are sent and cross-site API writes are rejected @sanity <small>1.8 s</small></h2>
+    
+    <div class="shots"><p class="muted">No screenshots.</p></div>
+  </section>
+  <section class="test passed" id="t2">
+    <h2><span class="badge passed">Passed</span> 2. home page guides new users through the workflow <small>4.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/002-01.png" target="_blank" rel="noopener"><img src="shots/002-01.png" alt="home page guides new users through the workflow: projects page" loading="lazy"></a><figcaption>projects page</figcaption></figure><figure><a href="shots/002-02.png" target="_blank" rel="noopener"><img src="shots/002-02.png" alt="home page guides new users through the workflow: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t3">
+    <h2><span class="badge passed">Passed</span> 3. AC-01: imports a SoapUI project after a preview and detects duplicates @sanity <small>2.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/003-01.png" target="_blank" rel="noopener"><img src="shots/003-01.png" alt="AC-01: imports a SoapUI project after a preview and detects duplicates @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t4">
+    <h2><span class="badge passed">Passed</span> 4. AC-09: rejects unsafe XML during import without saving anything <small>1.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/004-01.png" target="_blank" rel="noopener"><img src="shots/004-01.png" alt="AC-09: rejects unsafe XML during import without saving anything: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t5">
+    <h2><span class="badge passed">Passed</span> 5. AC-02: creates a SOAP service from a WSDL URL with schema-based request templates <small>2.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/005-01.png" target="_blank" rel="noopener"><img src="shots/005-01.png" alt="AC-02: creates a SOAP service from a WSDL URL with schema-based request templates: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t6">
+    <h2><span class="badge passed">Passed</span> 6. AC-09: blocks WSDLs on hosts that are not allow-listed, including via redirects <small>2.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/006-01.png" target="_blank" rel="noopener"><img src="shots/006-01.png" alt="AC-09: blocks WSDLs on hosts that are not allow-listed, including via redirects: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t7">
+    <h2><span class="badge passed">Passed</span> 7. environments: creates an environment with a server-side secret variable @sanity <small>4.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/007-01.png" target="_blank" rel="noopener"><img src="shots/007-01.png" alt="environments: creates an environment with a server-side secret variable @sanity: environments page" loading="lazy"></a><figcaption>environments page</figcaption></figure><figure><a href="shots/007-02.png" target="_blank" rel="noopener"><img src="shots/007-02.png" alt="environments: creates an environment with a server-side secret variable @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t8">
+    <h2><span class="badge passed">Passed</span> 8. AC-04: creates a case on the fly, saves to a file, reopens it, saves a copy, saves back and discards changes @sanity <small>7.2 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/008-01.png" target="_blank" rel="noopener"><img src="shots/008-01.png" alt="AC-04: creates a case on the fly, saves to a file, reopens it, saves a copy, saves back and discards changes @sanity: test case editor" loading="lazy"></a><figcaption>test case editor</figcaption></figure><figure><a href="shots/008-02.png" target="_blank" rel="noopener"><img src="shots/008-02.png" alt="AC-04: creates a case on the fly, saves to a file, reopens it, saves a copy, saves back and discards changes @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t9">
+    <h2><span class="badge passed">Passed</span> 9. AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies @sanity <small>7.0 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/009-01.png" target="_blank" rel="noopener"><img src="shots/009-01.png" alt="AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies @sanity: run page" loading="lazy"></a><figcaption>run page</figcaption></figure><figure><a href="shots/009-02.png" target="_blank" rel="noopener"><img src="shots/009-02.png" alt="AC-03/05/06: imports a test-case file for one service and runs it in order with dependencies @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t10">
+    <h2><span class="badge passed">Passed</span> 10. AC-06/09: cancellation, transport errors and secret masking are reported correctly <small>7.3 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/010-01.png" target="_blank" rel="noopener"><img src="shots/010-01.png" alt="AC-06/09: cancellation, transport errors and secret masking are reported correctly: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t11">
+    <h2><span class="badge passed">Passed</span> 11. run tests: the service URL defaults to the environment and can be changed from a list or typed for one run @sanity <small>3.6 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/011-01.png" target="_blank" rel="noopener"><img src="shots/011-01.png" alt="run tests: the service URL defaults to the environment and can be changed from a list or typed for one run @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t12">
+    <h2><span class="badge passed">Passed</span> 12. AC-08: the overall report shows correct counts, chart and drill-down, and exports <small>4.2 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/012-01.png" target="_blank" rel="noopener"><img src="shots/012-01.png" alt="AC-08: the overall report shows correct counts, chart and drill-down, and exports: report dashboard" loading="lazy"></a><figcaption>report dashboard</figcaption></figure><figure><a href="shots/012-02.png" target="_blank" rel="noopener"><img src="shots/012-02.png" alt="AC-08: the overall report shows correct counts, chart and drill-down, and exports: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t13">
+    <h2><span class="badge passed">Passed</span> 13. GEN: deep analysis follows every layer, resolves status codes and creates runnable cases with sample data <small>13.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/013-01.png" target="_blank" rel="noopener"><img src="shots/013-01.png" alt="GEN: deep analysis follows every layer, resolves status codes and creates runnable cases with sample data: generate page" loading="lazy"></a><figcaption>generate page</figcaption></figure><figure><a href="shots/013-02.png" target="_blank" rel="noopener"><img src="shots/013-02.png" alt="GEN: deep analysis follows every layer, resolves status codes and creates runnable cases with sample data: class finder" loading="lazy"></a><figcaption>class finder</figcaption></figure><figure><a href="shots/013-03.png" target="_blank" rel="noopener"><img src="shots/013-03.png" alt="GEN: deep analysis follows every layer, resolves status codes and creates runnable cases with sample data: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t14">
+    <h2><span class="badge passed">Passed</span> 14. the case editor fills a request with sample data, and unsaved work is protected <small>2.6 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/014-01.png" target="_blank" rel="noopener"><img src="shots/014-01.png" alt="the case editor fills a request with sample data, and unsaved work is protected: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t15">
+    <h2><span class="badge passed">Passed</span> 15. Studio Library: Save in Studio Library keeps test cases for the session across services and reloads, workflows use them, and sign-out clears them @sanity <small>12.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/015-01.png" target="_blank" rel="noopener"><img src="shots/015-01.png" alt="Studio Library: Save in Studio Library keeps test cases for the session across services and reloads, workflows use them, and sign-out clears them @sanity: test cases with Studio Library" loading="lazy"></a><figcaption>test cases with Studio Library</figcaption></figure><figure><a href="shots/015-02.png" target="_blank" rel="noopener"><img src="shots/015-02.png" alt="Studio Library: Save in Studio Library keeps test cases for the session across services and reloads, workflows use them, and sign-out clears them @sanity: workflow step from Studio Library" loading="lazy"></a><figcaption>workflow step from Studio Library</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t16">
+    <h2><span class="badge passed">Passed</span> 16. bulk &quot;Mark selected ready&quot; applies only to high/medium-confidence generated cases without problems <small>5.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/016-01.png" target="_blank" rel="noopener"><img src="shots/016-01.png" alt="bulk &quot;Mark selected ready&quot; applies only to high/medium-confidence generated cases without problems: test cases bulk actions" loading="lazy"></a><figcaption>test cases bulk actions</figcaption></figure><figure><a href="shots/016-02.png" target="_blank" rel="noopener"><img src="shots/016-02.png" alt="bulk &quot;Mark selected ready&quot; applies only to high/medium-confidence generated cases without problems: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t17">
+    <h2><span class="badge passed">Passed</span> 17. starting a run asks for run-time variable values, which can be skipped <small>5.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/017-01.png" target="_blank" rel="noopener"><img src="shots/017-01.png" alt="starting a run asks for run-time variable values, which can be skipped: run-time values dialog" loading="lazy"></a><figcaption>run-time values dialog</figcaption></figure><figure><a href="shots/017-02.png" target="_blank" rel="noopener"><img src="shots/017-02.png" alt="starting a run asks for run-time variable values, which can be skipped: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t18">
+    <h2><span class="badge passed">Passed</span> 18. run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity <small>5.9 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/018-01.png" target="_blank" rel="noopener"><img src="shots/018-01.png" alt="run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity: run-time values with random data" loading="lazy"></a><figcaption>run-time values with random data</figcaption></figure><figure><a href="shots/018-02.png" target="_blank" rel="noopener"><img src="shots/018-02.png" alt="run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t19">
+    <h2><span class="badge passed">Passed</span> 19. SoapUI test steps can be imported as draft cases; unsupported steps are listed <small>2.2 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/019-01.png" target="_blank" rel="noopener"><img src="shots/019-01.png" alt="SoapUI test steps can be imported as draft cases; unsupported steps are listed: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t20">
+    <h2><span class="badge passed">Passed</span> 20. AC-10: layouts are usable at 320, 768 and 1280 px without page-level horizontal scrolling <small>3.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/020-01.png" target="_blank" rel="noopener"><img src="shots/020-01.png" alt="AC-10: layouts are usable at 320, 768 and 1280 px without page-level horizontal scrolling: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t21">
+    <h2><span class="badge passed">Passed</span> 21. every page except Home has a Back button that returns to the previous page within the app <small>3.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/021-01.png" target="_blank" rel="noopener"><img src="shots/021-01.png" alt="every page except Home has a Back button that returns to the previous page within the app: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t22">
+    <h2><span class="badge passed">Passed</span> 22. keyboard users can skip to content and operate the main workflow controls <small>1.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/022-01.png" target="_blank" rel="noopener"><img src="shots/022-01.png" alt="keyboard users can skip to content and operate the main workflow controls: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t23">
+    <h2><span class="badge passed">Passed</span> 23. test cases and workflows are never stored in the studio, only in files on the user’s computer <small>0.8 s</small></h2>
+    
+    <div class="shots"><p class="muted">No screenshots.</p></div>
+  </section>
+  <section class="test passed" id="t24">
+    <h2><span class="badge passed">Passed</span> 24. services: loads a REST service directly from its URL <small>3.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/024-01.png" target="_blank" rel="noopener"><img src="shots/024-01.png" alt="services: loads a REST service directly from its URL: load service panel" loading="lazy"></a><figcaption>load service panel</figcaption></figure><figure><a href="shots/024-02.png" target="_blank" rel="noopener"><img src="shots/024-02.png" alt="services: loads a REST service directly from its URL: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t25">
+    <h2><span class="badge passed">Passed</span> 25. codebase directory: is validated and saved from the Environments page <small>4.0 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/025-01.png" target="_blank" rel="noopener"><img src="shots/025-01.png" alt="codebase directory: is validated and saved from the Environments page: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t26">
+    <h2><span class="badge passed">Passed</span> 26. codebase directory: a linked directory is locked until it is delinked after confirmation <small>3.9 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/026-01.png" target="_blank" rel="noopener"><img src="shots/026-01.png" alt="codebase directory: a linked directory is locked until it is delinked after confirmation: codebase directory after delink" loading="lazy"></a><figcaption>codebase directory after delink</figcaption></figure><figure><a href="shots/026-02.png" target="_blank" rel="noopener"><img src="shots/026-02.png" alt="codebase directory: a linked directory is locked until it is delinked after confirmation: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t27">
+    <h2><span class="badge passed">Passed</span> 27. test cases: Save as, Export and Delete apply to the ticked cases; Discard restores them <small>5.9 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/027-01.png" target="_blank" rel="noopener"><img src="shots/027-01.png" alt="test cases: Save as, Export and Delete apply to the ticked cases; Discard restores them: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t28">
+    <h2><span class="badge passed">Passed</span> 28. workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity <small>9.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/028-01.png" target="_blank" rel="noopener"><img src="shots/028-01.png" alt="workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity: workflow editor" loading="lazy"></a><figcaption>workflow editor</figcaption></figure><figure><a href="shots/028-02.png" target="_blank" rel="noopener"><img src="shots/028-02.png" alt="workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity: workflow preview" loading="lazy"></a><figcaption>workflow preview</figcaption></figure><figure><a href="shots/028-03.png" target="_blank" rel="noopener"><img src="shots/028-03.png" alt="workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity: run workflow page" loading="lazy"></a><figcaption>run workflow page</figcaption></figure><figure><a href="shots/028-04.png" target="_blank" rel="noopener"><img src="shots/028-04.png" alt="workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t29">
+    <h2><span class="badge passed">Passed</span> 29. workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity <small>8.6 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/029-01.png" target="_blank" rel="noopener"><img src="shots/029-01.png" alt="workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity: workflow case options" loading="lazy"></a><figcaption>workflow case options</figcaption></figure><figure><a href="shots/029-02.png" target="_blank" rel="noopener"><img src="shots/029-02.png" alt="workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity: run-time data dialog" loading="lazy"></a><figcaption>run-time data dialog</figcaption></figure><figure><a href="shots/029-03.png" target="_blank" rel="noopener"><img src="shots/029-03.png" alt="workflows: each case gets its ${variables} as random data or at run time (pop-up), or is skipped; changes can be discarded @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t30">
+    <h2><span class="badge passed">Passed</span> 30. test cases get unique test-case ids (TC…) that are shown and saved with the file; copies get their own id @sanity <small>3.7 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/030-01.png" target="_blank" rel="noopener"><img src="shots/030-01.png" alt="test cases get unique test-case ids (TC…) that are shown and saved with the file; copies get their own id @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t31">
+    <h2><span class="badge passed">Passed</span> 31. workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity <small>11.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/031-01.png" target="_blank" rel="noopener"><img src="shots/031-01.png" alt="workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity: test data layout" loading="lazy"></a><figcaption>test data layout</figcaption></figure><figure><a href="shots/031-02.png" target="_blank" rel="noopener"><img src="shots/031-02.png" alt="workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity: test data check" loading="lazy"></a><figcaption>test data check</figcaption></figure><figure><a href="shots/031-03.png" target="_blank" rel="noopener"><img src="shots/031-03.png" alt="workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity: test data errors" loading="lazy"></a><figcaption>test data errors</figcaption></figure><figure><a href="shots/031-04.png" target="_blank" rel="noopener"><img src="shots/031-04.png" alt="workflows: get a workflow id; test data {&quot;WF…&quot;: {&quot;TC…&quot;: [values]}} is pre-verified, fills the ${variables} of each case and is not asked for at run time @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t32">
+    <h2><span class="badge passed">Passed</span> 32. workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity <small>10.8 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/032-01.png" target="_blank" rel="noopener"><img src="shots/032-01.png" alt="workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity: data layout with random data" loading="lazy"></a><figcaption>data layout with random data</figcaption></figure><figure><a href="shots/032-02.png" target="_blank" rel="noopener"><img src="shots/032-02.png" alt="workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity: test data with random data rejected" loading="lazy"></a><figcaption>test data with random data rejected</figcaption></figure><figure><a href="shots/032-03.png" target="_blank" rel="noopener"><img src="shots/032-03.png" alt="workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity: test data check with random data" loading="lazy"></a><figcaption>test data check with random data</figcaption></figure><figure><a href="shots/032-04.png" target="_blank" rel="noopener"><img src="shots/032-04.png" alt="workflows: test data leaves out test cases set to Random data and values passed from a request, and must cover every Run-time case @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t33">
+    <h2><span class="badge passed">Passed</span> 33. workflows: a value passed from one response to the next request is never asked for at run time and never part of the test data @sanity <small>5.8 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/033-01.png" target="_blank" rel="noopener"><img src="shots/033-01.png" alt="workflows: a value passed from one response to the next request is never asked for at run time and never part of the test data @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t34">
+    <h2><span class="badge passed">Passed</span> 34. run tests: test data {&quot;testCases&quot;: {&quot;TC…&quot;: [values]}} fills the ${variables} of each case without asking at run time; wrong data is rejected with the test-case id <small>6.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/034-01.png" target="_blank" rel="noopener"><img src="shots/034-01.png" alt="run tests: test data {&quot;testCases&quot;: {&quot;TC…&quot;: [values]}} fills the ${variables} of each case without asking at run time; wrong data is rejected with the test-case id: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t35">
+    <h2><span class="badge passed">Passed</span> 35. test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity <small>6.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/035-01.png" target="_blank" rel="noopener"><img src="shots/035-01.png" alt="test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity: data layout of the SSO login" loading="lazy"></a><figcaption>data layout of the SSO login</figcaption></figure><figure><a href="shots/035-02.png" target="_blank" rel="noopener"><img src="shots/035-02.png" alt="test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity: data check of the SSO login" loading="lazy"></a><figcaption>data check of the SSO login</figcaption></figure><figure><a href="shots/035-03.png" target="_blank" rel="noopener"><img src="shots/035-03.png" alt="test data: the SSO login request with 6 elements but 10 ${variables} (header, body and CDATA) takes 10 values, verified and applied without asking at run time @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t36">
+    <h2><span class="badge passed">Passed</span> 36. an open page that runs an older version of the studio asks the user to reload <small>3.0 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/036-01.png" target="_blank" rel="noopener"><img src="shots/036-01.png" alt="an open page that runs an older version of the studio asks the user to reload: update banner" loading="lazy"></a><figcaption>update banner</figcaption></figure><figure><a href="shots/036-02.png" target="_blank" rel="noopener"><img src="shots/036-02.png" alt="an open page that runs an older version of the studio asks the user to reload: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t37">
+    <h2><span class="badge passed">Passed</span> 37. run tests: saved test cases can be picked from a list, and their uploaded test data stays with them for the session @sanity <small>5.0 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/037-01.png" target="_blank" rel="noopener"><img src="shots/037-01.png" alt="run tests: saved test cases can be picked from a list, and their uploaded test data stays with them for the session @sanity: run tests with saved test cases and test data" loading="lazy"></a><figcaption>run tests with saved test cases and test data</figcaption></figure><figure><a href="shots/037-02.png" target="_blank" rel="noopener"><img src="shots/037-02.png" alt="run tests: saved test cases can be picked from a list, and their uploaded test data stays with them for the session @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t38">
+    <h2><span class="badge passed">Passed</span> 38. workflows: workflows opened or saved in the session are listed and can be opened on the Workflows and Run workflow pages @sanity <small>7.6 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/038-01.png" target="_blank" rel="noopener"><img src="shots/038-01.png" alt="workflows: workflows opened or saved in the session are listed and can be opened on the Workflows and Run workflow pages @sanity: saved workflows list" loading="lazy"></a><figcaption>saved workflows list</figcaption></figure><figure><a href="shots/038-02.png" target="_blank" rel="noopener"><img src="shots/038-02.png" alt="workflows: workflows opened or saved in the session are listed and can be opened on the Workflows and Run workflow pages @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t39">
+    <h2><span class="badge passed">Passed</span> 39. environments: one environment is the default and is pre-selected on the run pages; it can be set on the Environments and Run pages @sanity <small>4.9 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/039-01.png" target="_blank" rel="noopener"><img src="shots/039-01.png" alt="environments: one environment is the default and is pre-selected on the run pages; it can be set on the Environments and Run pages @sanity: default environment" loading="lazy"></a><figcaption>default environment</figcaption></figure><figure><a href="shots/039-02.png" target="_blank" rel="noopener"><img src="shots/039-02.png" alt="environments: one environment is the default and is pre-selected on the run pages; it can be set on the Environments and Run pages @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t40">
+    <h2><span class="badge passed">Passed</span> 40. workflows: opening a test-case or test-data file as a workflow, while a workflow is open, explains what the file is and keeps the open workflow <small>2.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/040-01.png" target="_blank" rel="noopener"><img src="shots/040-01.png" alt="workflows: opening a test-case or test-data file as a workflow, while a workflow is open, explains what the file is and keeps the open workflow: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t41">
+    <h2><span class="badge passed">Passed</span> 41. workflows: several workflows run one after another, now or from a chosen time, on the server; schedules can be cancelled @sanity <small>12.4 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/041-01.png" target="_blank" rel="noopener"><img src="shots/041-01.png" alt="workflows: several workflows run one after another, now or from a chosen time, on the server; schedules can be cancelled @sanity: run several workflows" loading="lazy"></a><figcaption>run several workflows</figcaption></figure><figure><a href="shots/041-02.png" target="_blank" rel="noopener"><img src="shots/041-02.png" alt="workflows: several workflows run one after another, now or from a chosen time, on the server; schedules can be cancelled @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t42">
+    <h2><span class="badge passed">Passed</span> 42. run workflow: one test-data file for all workflows of the list is checked per workflow id @sanity <small>9.3 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/042-01.png" target="_blank" rel="noopener"><img src="shots/042-01.png" alt="run workflow: one test-data file for all workflows of the list is checked per workflow id @sanity: test data check for several workflows" loading="lazy"></a><figcaption>test data check for several workflows</figcaption></figure><figure><a href="shots/042-02.png" target="_blank" rel="noopener"><img src="shots/042-02.png" alt="run workflow: one test-data file for all workflows of the list is checked per workflow id @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t43">
+    <h2><span class="badge passed">Passed</span> 43. workflows: a value can be taken from the request of a case, as well as from its response, and used in a later step @sanity <small>6.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/043-01.png" target="_blank" rel="noopener"><img src="shots/043-01.png" alt="workflows: a value can be taken from the request of a case, as well as from its response, and used in a later step @sanity: variable from a request" loading="lazy"></a><figcaption>variable from a request</figcaption></figure><figure><a href="shots/043-02.png" target="_blank" rel="noopener"><img src="shots/043-02.png" alt="workflows: a value can be taken from the request of a case, as well as from its response, and used in a later step @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t44">
+    <h2><span class="badge passed">Passed</span> 44. workflows: &quot;Read from: Variable&quot; passes the value a ${variable} had in a request; it only goes with &quot;Value from: Request&quot; and switching asks first @sanity <small>9.3 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/044-01.png" target="_blank" rel="noopener"><img src="shots/044-01.png" alt="workflows: &quot;Read from: Variable&quot; passes the value a ${variable} had in a request; it only goes with &quot;Value from: Request&quot; and switching asks first @sanity: variable needs the request" loading="lazy"></a><figcaption>variable needs the request</figcaption></figure><figure><a href="shots/044-02.png" target="_blank" rel="noopener"><img src="shots/044-02.png" alt="workflows: &quot;Read from: Variable&quot; passes the value a ${variable} had in a request; it only goes with &quot;Value from: Request&quot; and switching asks first @sanity: variable read from a request variable" loading="lazy"></a><figcaption>variable read from a request variable</figcaption></figure><figure><a href="shots/044-03.png" target="_blank" rel="noopener"><img src="shots/044-03.png" alt="workflows: &quot;Read from: Variable&quot; passes the value a ${variable} had in a request; it only goes with &quot;Value from: Request&quot; and switching asks first @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t45">
+    <h2><span class="badge passed">Passed</span> 45. workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed <small>9.6 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/045-01.png" target="_blank" rel="noopener"><img src="shots/045-01.png" alt="workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed: workflow steps reordered" loading="lazy"></a><figcaption>workflow steps reordered</figcaption></figure><figure><a href="shots/045-02.png" target="_blank" rel="noopener"><img src="shots/045-02.png" alt="workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed: workflow step editing" loading="lazy"></a><figcaption>workflow step editing</figcaption></figure><figure><a href="shots/045-03.png" target="_blank" rel="noopener"><img src="shots/045-03.png" alt="workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t46">
+    <h2><span class="badge passed">Passed</span> 46. users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity <small>7.5 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/046-01.png" target="_blank" rel="noopener"><img src="shots/046-01.png" alt="users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity: administration page" loading="lazy"></a><figcaption>administration page</figcaption></figure><figure><a href="shots/046-02.png" target="_blank" rel="noopener"><img src="shots/046-02.png" alt="users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity: sign-in page" loading="lazy"></a><figcaption>sign-in page</figcaption></figure><figure><a href="shots/046-03.png" target="_blank" rel="noopener"><img src="shots/046-03.png" alt="users: sign-in, an admin-created user replaces the temporary password and sees only their own data @sanity: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t47">
+    <h2><span class="badge passed">Passed</span> 47. users: an administrator acts on behalf of a user and switches back <small>1.8 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/047-01.png" target="_blank" rel="noopener"><img src="shots/047-01.png" alt="users: an administrator acts on behalf of a user and switches back: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+  <section class="test passed" id="t48">
+    <h2><span class="badge passed">Passed</span> 48. codebase directory: the SOAP and REST class naming is saved per user <small>2.1 s</small></h2>
+    
+    <div class="shots"><figure><a href="shots/048-01.png" target="_blank" rel="noopener"><img src="shots/048-01.png" alt="codebase directory: the SOAP and REST class naming is saved per user: Final screen" loading="lazy"></a><figcaption>Final screen</figcaption></figure></div>
+  </section>
+</body></html>
