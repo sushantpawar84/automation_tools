@@ -44,6 +44,7 @@ function renderReports(){
   });
   renderStatusChart(statuses);
   renderPriorityChart(priorities);
+  updateReportTheme();
   renderOwnerStats(owners);
   renderDueDateStats(dueStats);
 }
@@ -90,10 +91,35 @@ function openOwnerTasks(owner){
 function renderDueDateStats(stats){
   const tile=(key,n,bg)=>`<div class="dueTile" data-tile="${key}" style="padding:10px;background:${bg};border-radius:6px"><b>${n}</b> ${esc(t('reports.'+key))}</div>`;
   $('dueDateStats').innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      ${tile('overdue',stats.overdue,'#fde8e7')}${tile('dueWeek',stats.thisWeek,'#fff0d7')}${tile('dueMonth',stats.thisMonth,'#eef5fc')}
-      ${tile('dueLater',stats.later,'#e8f4f1')}${tile('noDue',stats.noDue,'#f1f5fa')}${tile('closed',stats.closed,'#e7f4ee')}
+      ${tile('overdue',stats.overdue,'var(--error-bg,#fde8e7)')}${tile('dueWeek',stats.thisWeek,'var(--warning-bg,#fff0d7)')}${tile('dueMonth',stats.thisMonth,'var(--selected,#eef5fc)')}
+      ${tile('dueLater',stats.later,'var(--success-bg,#e8f4f1)')}${tile('noDue',stats.noDue,'var(--soft,#f1f5fa)')}${tile('closed',stats.closed,'var(--success-bg,#e7f4ee)')}
     </div>`;
 }
+
+function updateReportTheme(){
+  if(typeof Chart==='undefined')return;
+  const classic=document.documentElement.dataset.theme==='classic';
+  const css=getComputedStyle(document.documentElement);
+  const color=classic?Chart.defaults.color:css.getPropertyValue('--text').trim();
+  const border=classic?Chart.defaults.borderColor:css.getPropertyValue('--border').trim();
+  for(const id of ['statusChart','priorityChart']){
+    const chart=$(id).chart;
+    if(!chart)continue;
+    chart.options.color=color;
+    chart.options.plugins.legend.labels.color=color;
+    if(id==='priorityChart'){
+      for(const axis of ['x','y']){
+        chart.options.scales[axis].ticks.color=color;
+        chart.options.scales[axis].grid.color=border;
+        chart.options.scales[axis].border.color=border;
+      }
+    }else{
+      chart.data.datasets[0].borderColor=classic?'#fff':css.getPropertyValue('--surface').trim();
+    }
+    chart.update('none');
+  }
+}
+document.addEventListener('themechange',updateReportTheme);
 
 /* Load Chart.js for reports */
 const script=document.createElement('script');

@@ -48,6 +48,7 @@ Set `E2E_KEEP=1` to keep the temporary folder (with `server.log`) for debugging.
 | File | Covers |
 |---|---|
 | `test_app_shell.py` | page load, branded header and footer, control placement, counts, Refresh, missing workbook hint, HTML escaping, server exposes only `static/`, old URL redirect |
+| `test_themes.py` | all seven themes, Classic restoration, persistence, dashboard/dialog styling and text contrast, gaming materials and item controls, reduced motion, unsaved form preservation, language independence, keyboard/mobile access, removed/invalid preferences and unavailable storage |
 | `test_task_finder.py` | all-status task search, combined filters and the Today-only view |
 | `test_launcher.py` | Windows startup checks, isolated installation from `runtime\` into the unpacked app folder, unmanaged-folder protection, external Python fallback after failure, and Windows file dialogs without Tk; macOS / Linux launcher checks, install location, refused start, start and Stop server |
 | `test_today.py` | task cards, Completed, Change Status (+comment, closing statuses), Spill to tomorrow, Remove, drag-to-reorder, failed save leaves Excel unchanged, save refused while LibreOffice / OpenOffice has the workbook open |
@@ -67,3 +68,10 @@ Set `E2E_KEEP=1` to keep the temporary folder (with `server.log`) for debugging.
 2. Mark the main happy path `@pytest.mark.sanity`; edge cases stay unmarked (Full only).
 3. Add stable hooks (`id`, `data-*`) to new markup rather than relying on text, so tests work in every language.
 4. Run the **Full** suite.
+
+## Release packages
+`python -m pytest tests/test_release_package.py -q` builds both ZIP formats in temporary folders and checks the
+allowlist, checksums, version metadata, overwrite/path safety, and macOS executable permissions/line endings.
+It also extracts each archive and starts its real server on an isolated port/data folder, checking the page,
+theme CSS and sample-task API. The smoke path is tagged `sanity`; these tests also run in the Full suite.
+GitHub Actions runs this file on both native Windows and macOS runners before uploading release files.

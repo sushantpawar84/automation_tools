@@ -97,6 +97,8 @@ def test_every_language_renders_every_screen(app, code):
     p = app.page
     p.locator('#langSelect').select_option(code)
     expect(p.locator('#btnCreateTask')).to_have_text(catalog(code)['main.createTask'])
+    for theme in ('classic', 'dark', 'retro', 'minecraft', 'beach', 'feel', 'gaming'):
+        expect(p.locator(f'#themeSelect option[value="{theme}"]')).to_have_text(catalog(code)[f'theme.{theme}'])
     keys = set(catalog('en'))
 
     def no_raw_keys(scope):

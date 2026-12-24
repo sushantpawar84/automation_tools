@@ -88,29 +88,22 @@ Contents
 -------------------------------------------------------------------------------
 3. INSTALLATION - WINDOWS 10 / 11
 -------------------------------------------------------------------------------
-  Recommended - the ORQESTRA package (Python included, nothing to install, no admin rights, no internet)
-     1. Unzip ORQESTRA_<version>_windows.zip anywhere you can write to (e.g. C:\Users\<you>\Apps - not
-        C:\Program Files) and double-click ORQESTRA\Start_Today_Dashboard.bat.
-     2. On the first start the window installs ORQESTRA's own Python 3.12 and its packages from the package's
-        runtime\ folder into Python\ next to Start_Today_Dashboard.bat (about 1 minute). It does not change your PATH.
-        If this fails, install an approved Python from Company Portal (Intune), or from python.org, and follow the
-        checklist for missing packages. Restart the launcher if the new Python is not detected.
-     3. Another folder for Python: press "Python folder..." in the startup window and choose a folder (an empty one, or
-        an "ORQESTRA Python" subfolder is created). ORQESTRA installs Python there, remembers the choice
-        in the app folder's launcher.json and offers to delete the old folder. Avoid OneDrive folders (slow,
-        and the files may be made online-only). Administrators can preset it with the ORQESTRA_PYTHON_DIR
-        environment variable.
-     4. A newer package with a newer runtime\ updates the installed Python automatically on its first start.
-     Building the package (maintainers, Windows, in the git checkout):
-         powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 [-Version 6.2]
-     It creates dist\ORQESTRA_<version>_windows.zip (about 56 MB): the application without tests and macOS / Linux files,
-     plus runtime\ (Python 3.12 embeddable for Intel/AMD and ARM Windows, pip, openpyxl, pywin32). runtime\ is reused
-     when present, otherwise downloaded (start_orqestra.ps1 -SavePackages). Share the ZIP inside the company only;
-     runtime\ and dist\ are not published to GitHub (.gitignore).
+  Release package (Python installed separately)
+     1. Unzip ORQESTRA_<version>_windows.zip to a writable folder, for example C:\Users\<you>\Apps.
+     2. Install Python 3.8+ (3.11+ recommended) and, from the extracted ORQESTRA folder, run:
+            python -m pip install -r requirements.txt
+     3. Double-click ORQESTRA\Start_Today_Dashboard.bat after the requirements are installed.
+     The ZIP includes the app, sample workbook, user guides and license notices, but no Python/runtime installation,
+     personal workbook, settings or test files. VERSION.txt and release.json identify the build.
+     The matching .zip.sha256 file lets you verify the download with Get-FileHash -Algorithm SHA256.
+     Maintainers can build either platform from a git checkout:
+         python scripts/build_release.py --platform windows --version 6.2
+         python scripts/build_release.py --platform macos --version 6.2
+     The GitHub Actions workflow creates a new version for each run and publishes both archives plus checksums
+     to sushantpawar84/builds_tutorials, under Work_Dashboard_ORQESTRA/builds.
 
   Manual installation from the source folder (without the package):
-  Step 1 - Install Python - or skip this step: the startup window offers "Install Python (no admin)" (see Step 5).
-     The launcher prefers its own Python in the app's Python\ folder and uses an external Python if its install fails.
+  Step 1 - Install Python before starting the launcher.
      Option A: Company Portal (Intune) -> search for Python and install the approved version; contact IT if unavailable.
      Option B: https://www.python.org/downloads/ -> download the Windows installer and run it.
                On the first screen tick "Add python.exe to PATH". Keep "tcl/tk and IDLE" ticked (it is by default).
@@ -126,7 +119,7 @@ Contents
   Step 3 - Install the Python packages
      Open PowerShell in the app folder (File Explorer -> folder -> right-click -> "Open in Terminal") and run:
          python -m pip install --user -r requirements.txt
-     (Or just run Start_Today_Dashboard.bat - it installs missing packages itself.)
+     Install the packages before starting the launcher; it reports anything that is still missing.
 
   Step 4 - Verify
          python scripts/check_prerequisites.py
@@ -134,16 +127,11 @@ Contents
 
   Step 5 - Start the dashboard
      Double-click Start_Today_Dashboard.bat. The ORQESTRA startup window opens and checks, one line each
-     (tick = passed, cross = failed): Windows 10+, 2 GB free disk space, a spreadsheet app, ORQESTRA Python (its own
-     Python in the app's Python\ folder or the folder chosen with "Python folder..."), its packages, application
+     (tick = passed, cross = failed): Windows 10+, 2 GB free disk space, a spreadsheet app, installed Python,
+     its packages, application
      files and port 8765.
-       - With runtime\ in the ORQESTRA folder (the release package) Python is installed from it automatically.
-       - Otherwise "Install Python (no admin)": downloads the Python embeddable zip from python.org into that folder,
-         unzips it, downloads pip and the packages through your Windows proxy settings (from your company's package
-         mirror if pip is configured with one - see section 8), installs them, then checks again. No admin rights.
-       - If installation fails, a message explains Company Portal (Intune) and python.org installation. Press Continue
-         after installation; if Python is not detected, restart the launcher. Install missing packages with the
-         command shown in the checklist. A company package mirror may be needed on restricted networks.
+       - Install missing Python or packages using the instructions in the checklist, then press Continue.
+         Restart the launcher if newly installed Python is not detected.
        - No spreadsheet app -> "Install MS Office" opens Software Center (company PCs) or office.com; "Get LibreOffice"
          opens the free LibreOffice download. Install one, then press Continue.
        - Low disk space -> "Free up disk space" opens Storage settings; free at least 2 GB, then press Continue.
@@ -158,16 +146,18 @@ Contents
 -------------------------------------------------------------------------------
 4. INSTALLATION - macOS
 -------------------------------------------------------------------------------
-  Step 1 - Install Python - or skip this step: the launcher offers "[P] Install Python (no admin)" (see Step 5).
+  Step 1 - Install Python before starting the launcher.
      Option A: https://www.python.org/downloads/macos/ -> run the installer (includes tkinter).
                Afterwards run "Install Certificates.command" from /Applications/Python 3.x/.
      Option B (Homebrew):    brew install python python-tk
      Note: the Apple-supplied /usr/bin/python3 (Xcode command-line tools) may lack a working tkinter; prefer A or B.
 
-  Step 2 - Copy the app folder, e.g. to ~/Apps/Today_Work_Dashboard
+  Step 2 - Extract ORQESTRA_<version>_macos.zip to a writable folder, e.g. ~/Apps/ORQESTRA.
+     This source ZIP supports Intel and Apple Silicon Macs with a compatible installed Python.
+     In that folder run: python3 -m pip install -r requirements.txt
 
-  Step 3 - Make the scripts executable (Terminal, in the app folder; not needed for a git clone):
-         cd ~/Apps/Today_Work_Dashboard
+  Step 3 - The release ZIP preserves executable permissions. If your extractor removes them, run:
+         cd ~/Apps/ORQESTRA
          chmod +x start_today_dashboard.sh Start_Today_Dashboard.command scripts/create_desktop_shortcut.sh
 
   Step 4 - Verify (optional):   ./start_today_dashboard.sh --check
@@ -175,10 +165,7 @@ Contents
   Step 5 - Start: double-click Start_Today_Dashboard.command in Finder (or run ./start_today_dashboard.sh in Terminal).
      Terminal shows the startup checklist, one line each (tick = passed, cross = failed): macOS 10.15+, 2 GB free disk
      space, a spreadsheet app (Excel, LibreOffice, OpenOffice, Numbers or ONLYOFFICE), Python 3.8+, Python packages
-     (installed automatically), application files and port 8765. For anything crossed, type the letter shown:
-       - [P] Install Python (no admin): downloads Python 3.12.8 (python-build-standalone, the builds used by uv; about
-             70 MB) into the app's Python folder (set ORQESTRA_PYTHON_DIR for another folder), and installs the
-             packages. The shipped Windows runtime cannot run on macOS. Includes tkinter. No admin rights.
+     (installed beforehand), application files and port 8765. For anything crossed, follow the instructions shown:
        - [S] opens the LibreOffice download page (or install Excel / Numbers yourself).
        - [D] opens Storage settings; free at least 2 GB.
        - [C] checks again. While anything is still crossed ORQESTRA does NOT start: "Startup failed" is shown;

@@ -1,0 +1,125 @@
+name: ORQESTRA Windows and macOS releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Work_Dashboard_V6/**'
+      - '.github/workflows/orqestra-release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orqestra-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: 6.${{ github.run_id }}.${{ github.run_attempt }}
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: windows
+          - runner: macos-15
+            platform: macos
+    defaults:
+      run:
+        working-directory: Work_Dashboard_V6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install smoke-test dependencies
+        run: python -m pip install -r requirements.txt pytest
+      - name: Test packaging and the extracted application
+        run: python -m pytest tests/test_release_package.py -q
+      - name: Build the platform archive and checksum
+        shell: bash
+        run: python scripts/build_release.py --platform "${{ matrix.platform }}" --version "$RELEASE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORQESTRA_${{ env.RELEASE_VERSION }}_${{ matrix.platform }}
+          path: |
+            Work_Dashboard_V6/dist/ORQESTRA_${{ env.RELEASE_VERSION }}_${{ matrix.platform }}.zip
+            Work_Dashboard_V6/dist/ORQESTRA_${{ env.RELEASE_VERSION }}_${{ matrix.platform }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish both releases to builds_tutorials
+    needs: build
+    if: github.repository == 'sushantpawar84/automation_tools' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require destination write credentials
+        env:
+          BUILDS_TOKEN: ${{ secrets.ORQESTRA_BUILDS_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$BUILDS_TOKEN" ]; then
+            echo "::error::Set ORQESTRA_BUILDS_TOKEN in automation_tools Actions secrets: Contents read/write on sushantpawar84/builds_tutorials. The built ZIPs remain in this run's artifacts."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ORQESTRA_${{ env.RELEASE_VERSION }}_*
+          path: incoming
+          merge-multiple: true
+      - name: Verify the complete release before publishing
+        shell: bash
+        run: |
+          cd incoming
+          for platform in windows macos; do
+            archive="ORQESTRA_${RELEASE_VERSION}_${platform}.zip"
+            if [ ! -f "$archive" ] || [ ! -f "$archive.sha256" ]; then
+              echo "::error::Both platforms must be built for this attempt. Use Re-run all jobs, not Re-run failed jobs."
+              exit 1
+            fi
+            sha256sum --check "$archive.sha256"
+            unzip -tq "$archive"
+            test "$(unzip -p "$archive" ORQESTRA/VERSION.txt)" = "$RELEASE_VERSION"
+            test "$(stat -c%s "$archive")" -lt 99614720
+          done
+          test "$(find . -type f | wc -l)" -eq 4
+      - name: Check out the destination repository
+        uses: actions/checkout@v4
+        with:
+          repository: sushantpawar84/builds_tutorials
+          ref: main
+          token: ${{ secrets.ORQESTRA_BUILDS_TOKEN }}
+          path: published
+      - name: Commit only this version's dist files and push
+        working-directory: published
+        shell: bash
+        run: |
+          target="Work_Dashboard_ORQESTRA/builds"
+          mkdir -p "$target"
+          for platform in windows macos; do
+            archive="ORQESTRA_${RELEASE_VERSION}_${platform}.zip"
+            test ! -e "$target/$archive"
+            test ! -e "$target/$archive.sha256"
+          done
+          for platform in windows macos; do
+            archive="ORQESTRA_${RELEASE_VERSION}_${platform}.zip"
+            cp "../incoming/$archive" "../incoming/$archive.sha256" "$target/"
+            git add -- "$target/$archive" "$target/$archive.sha256"
+          done
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish ORQESTRA $RELEASE_VERSION for Windows and macOS" \
+            -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+          git push origin HEAD:main
+          echo "Published ORQESTRA $RELEASE_VERSION: https://github.com/sushantpawar84/builds_tutorials/tree/main/$target" >> "$GITHUB_STEP_SUMMARY"

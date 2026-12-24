@@ -22,7 +22,9 @@
 <link rel="stylesheet" href="css/dependencies.css">
 <link rel="stylesheet" href="css/reports.css">
 <link rel="stylesheet" href="css/comments.css">
+<link rel="stylesheet" href="css/themes.css">
 <link rel="stylesheet" href="css/responsive.css">
+<script src="js/themes.js"></script>
 </head>
 <body>
 <div id="loader" class="loaderMask"><div class="spinner"></div><div id="loaderText" data-i18n="loader.loading">Loading tasks from Excel...</div></div>
@@ -37,7 +39,19 @@
       <button type="button" class="headerLink" id="btnRefresh" onclick="load(false)" data-i18n="side.refresh">Refresh from Excel</button>
       <button type="button" class="headerLink" id="btnReminders" onclick="openReminders()">Enable reminders</button>
     </nav>
-    <label class="langPick"><span data-i18n="header.language">Language</span><select id="langSelect" onchange="setLanguage(this.value)"></select></label>
+    <div class="appearancePicks">
+      <label class="themePick"><span id="themeLabel" data-i18n="theme.label">Theme</span><select id="themeSelect" aria-labelledby="themeLabel" onchange="setTheme(this.value)">
+        <option value="classic" data-i18n="theme.classic">Current (Classic)</option>
+        <option value="dark" data-i18n="theme.dark">Dark Theme</option>
+        <option value="retro" data-i18n="theme.retro">Retro Games</option>
+        <option value="minecraft" data-i18n="theme.minecraft">Minecraft</option>
+        <option value="beach" data-i18n="theme.beach">Beach Look</option>
+        <option value="feel" data-i18n="theme.feel">Feel Theme</option>
+        <option value="gaming" data-i18n="theme.gaming">3D Gaming</option>
+      </select></label>
+      <label class="langPick"><span data-i18n="header.language">Language</span><select id="langSelect" onchange="setLanguage(this.value)"></select></label>
+    </div>
+    <div id="themeNotice" class="themeNotice" role="status" hidden></div>
   </div>
 </header>
 

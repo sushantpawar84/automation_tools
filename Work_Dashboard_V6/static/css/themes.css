@@ -1,0 +1,173 @@
+/* Today Work Dashboard - Copyright 2026 Sushant Singh Pawar - Licensed under the Apache License, Version 2.0 */
+.appearancePicks{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;max-width:100%}
+.themePick{display:flex;gap:6px;align-items:center;font-weight:600;font-size:13px;min-width:0}
+.themePick select{width:auto;max-width:100%;margin:0;padding:6px 8px;border-radius:8px;border:0;background:#fff;color:#17365d}
+.themeNotice{max-width:460px;padding:8px 10px;border-radius:6px;background:#fff7e0;color:#7a5200;font-size:12px}
+.themePick select:focus-visible{outline:2px solid #ffdc91;outline-offset:3px}
+@media(max-width:760px){.appearancePicks{justify-content:flex-start}}
+@media(max-width:420px){.themePick,.langPick{flex-wrap:wrap;max-width:100%}.langPick select{max-width:100%}}
+
+/* Classic intentionally keeps the original component styles. */
+:root:where([data-theme]:not([data-theme=classic])){
+  color-scheme:light;
+  --bg:#f3f5f7;--surface:#fff;--soft:#eaf0f5;--selected:#dfebf6;
+  --text:#243448;--dim:#526377;--border:#a4b3c2;--navy:#234769;
+  --blue:#26639d;--green:#14734f;--orange:#a95408;--red:#b92f31;--violet:#6950aa;
+  --link:#225d97;--header:linear-gradient(120deg,#203b54,#3c637f);--header-text:#fff;
+  --success-bg:#e1f1e8;--success-text:#176043;--warning-bg:#fff0d7;--warning-text:#784600;
+  --error-bg:#fde8e7;--error-text:#8e251c;
+  --radius:12px;--shadow:0 4px 18px #203b5414;
+  --font:"Segoe UI",Arial,sans-serif;--texture:none;
+  --bg-light:var(--soft);--accent:var(--blue);
+}
+:root[data-theme=dark],:root[data-theme=retro],:root[data-theme=gaming]{
+  color-scheme:dark;
+  --bg:#101722;--surface:#1c2736;--soft:#283649;--selected:#304868;
+  --text:#e5edf7;--dim:#b4c3d7;--border:#61748b;--navy:#d3e5ff;
+  --blue:#2866a8;--green:#16734f;--orange:#98500b;--red:#ff9698;--violet:#7251ae;
+  --link:#9bcaff;--header:linear-gradient(120deg,#101b2d,#263e5d);
+  --success-bg:#193e33;--success-text:#99e5ba;--warning-bg:#473622;--warning-text:#ffcf8a;
+  --error-bg:#4b292e;--error-text:#ffb7b2;--shadow:0 6px 22px #0004;
+}
+:root[data-theme=retro]{
+  --bg:#0d1813;--surface:#202c24;--soft:#303f2c;--selected:#425238;
+  --text:#f4efd6;--dim:#c6ceb3;--border:#859570;--navy:#ffe4a0;
+  --blue:#38643a;--green:#39662e;--orange:#a7431d;--violet:#87482e;--link:#b7edbb;
+  --header:repeating-linear-gradient(90deg,#0000 0 60px,#07150f80 60px 76px),linear-gradient(160deg,#27482c,#101e18 65%,#494130);
+  --radius:2px;--font:"Courier New",monospace;--shadow:4px 4px 0 #050a07;
+  --texture:repeating-linear-gradient(0deg,transparent 0 3px,#99ba7209 3px 4px),repeating-linear-gradient(125deg,#15291d 0 36px,transparent 36px 96px);
+}
+:root[data-theme=minecraft]{
+  --bg:#b7c49c;--surface:#e0ded1;--soft:#cbcdbf;--selected:#c3d7a5;
+  --text:#292d23;--dim:#4d5643;--border:#6b735b;--navy:#304b28;
+  --blue:#245e69;--green:#426329;--orange:#81531a;--violet:#65437c;--link:#304f28;
+  --header:repeating-linear-gradient(90deg,#0000 0 24px,#15230d30 24px 48px),linear-gradient(180deg,#486d2e 0 65%,#6c5137 65% 82%,#493523 82%);
+  --radius:1px;--shadow:inset 3px 3px 0 #fff9,inset -3px -3px 0 #767b68,5px 5px 0 #34402e66;
+  --font:"Courier New",monospace;
+  --texture:repeating-linear-gradient(0deg,#4b683014 0 24px,transparent 24px 48px),repeating-linear-gradient(90deg,#4b683014 0 24px,transparent 24px 48px);
+  --item-stone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%2330362c' d='M2 2h16v16H2z'/%3E%3Cpath fill='%23c3c5b5' d='M4 4h12v5H4z'/%3E%3Cpath fill='%23797d70' d='M4 9h12v7H4z'/%3E%3Cpath fill='%23999e8b' d='M5 10h4v3H5zm6 3h4v2h-4z'/%3E%3C/svg%3E");
+  --item-grass:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23212d17' d='M2 2h16v16H2z'/%3E%3Cpath fill='%238abe45' d='M4 4h12v5H4z'/%3E%3Cpath fill='%2392693d' d='M4 9h12v7H4z'/%3E%3Cpath fill='%235e9131' d='M4 7h3v5H4zm6 0h4v4h-4z'/%3E%3Cpath fill='%23bd8d57' d='M7 13h3v2H7zm6-1h2v3h-2z'/%3E%3C/svg%3E");
+  --item-gem:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23152f36' d='M5 2h10v3h3v7h-3v3h-3v3H8v-3H5v-3H2V5h3z'/%3E%3Cpath fill='%2344d9d1' d='M6 4h8v3h2v4h-3v3h-3v2H9v-4H6V9H4V6h2z'/%3E%3Cpath fill='%23c9ffed' d='M6 4h7v3H9v3H6z'/%3E%3C/svg%3E");
+  --item-chest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%232f261c' d='M2 3h16v14H2z'/%3E%3Cpath fill='%23bb8a44' d='M4 5h12v4H4zm0 6h12v4H4z'/%3E%3Cpath fill='%23f2d98e' d='M8 8h4v5H8z'/%3E%3C/svg%3E");
+  --item-tool:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%2333261b' d='M2 15h3v-3h3V9h3V6h3v3h-3v3H8v3H5v3H2z'/%3E%3Cpath fill='%23c79a57' d='M3 15h3v-3h3V9h3v2H9v3H6v3H3z'/%3E%3Cpath fill='%239bded0' d='M5 3h9v3h3v6h-3V8h-3V6H5z'/%3E%3Cpath fill='%23e3fff3' d='M5 3h9v2H5z'/%3E%3C/svg%3E");
+}
+:root[data-theme=beach]{
+  --bg:#f7efd9;--surface:#fffdf5;--soft:#e3f1ef;--selected:#d0eae6;
+  --text:#24434b;--dim:#51696c;--border:#94b7b6;--navy:#16566a;
+  --blue:#167184;--green:#24725a;--violet:#946033;--link:#166577;
+  --header:linear-gradient(115deg,#135c73,#25808c);--radius:18px;--shadow:0 5px 20px #17677d1a;
+  --texture:radial-gradient(ellipse at top right,#bfe9e780,transparent 65%);
+}
+:root[data-theme=feel]{
+  --bg:#f5edf4;--surface:#fffafd;--soft:#eee3f1;--selected:#e4d9ed;
+  --text:#48354c;--dim:#705c75;--border:#b5a0bb;--navy:#6e427c;
+  --blue:#81518f;--green:#47735b;--violet:#79558d;--link:#794087;
+  --header:linear-gradient(115deg,#68466f,#975e7c);--radius:20px;--shadow:0 5px 22px #8b618d1a;
+  --texture:radial-gradient(ellipse at top left,#fbe2df,transparent 65%);
+}
+:root[data-theme=gaming]{
+  --bg:#090e1b;--surface:#182335;--soft:#253449;--selected:#273f59;
+  --text:#e5f5ff;--dim:#b4cbdc;--border:#5c8096;--navy:#9beaff;
+  --blue:#235a85;--green:#196552;--orange:#9a481d;--violet:#784099;--link:#8beaf9;
+  --header:linear-gradient(120deg,#131c2a,#2e4157 45%,#172133 46%,#291d3a);
+  --radius:8px;--shadow:inset 0 1px 0 #b5e6ff40,0 7px 0 #030813,0 14px 28px #0006;
+  --texture:radial-gradient(ellipse at 80% 0,#da47ff21,transparent 55%),repeating-linear-gradient(90deg,#48d7ff09 0 1px,transparent 1px 64px),repeating-linear-gradient(0deg,#48d7ff09 0 1px,transparent 1px 64px);
+}
+:root[data-theme]:not([data-theme=classic]) body{background:var(--texture),var(--bg);color:var(--text);font-family:var(--font)}
+:root[data-theme]:not([data-theme=classic]) header{background:var(--header);color:var(--header-text)}
+:root[data-theme]:not([data-theme=classic]) .tagline{color:var(--header-text);opacity:.9}
+:root[data-theme]:not([data-theme=classic]) :is(.headerLink,.footerLink,button){font-family:inherit}
+:root[data-theme]:not([data-theme=classic]) :is(.side,.card,dialog,.head,.stickyTop,.colOrder li,.pickRow,.day,.dependencyPicker){background:var(--surface);color:var(--text)}
+:root[data-theme]:not([data-theme=classic]) :is(.side,.card,dialog){border-radius:var(--radius);box-shadow:var(--shadow)}
+:root[data-theme]:not([data-theme=classic]) .card.dragging{opacity:.45}
+:root[data-theme]:not([data-theme=classic]) .card.dropBefore{box-shadow:0 -4px 0 var(--blue),var(--shadow)}
+:root[data-theme]:not([data-theme=classic]) .card.dropAfter{box-shadow:0 4px 0 var(--blue),var(--shadow)}
+:root[data-theme]:not([data-theme=classic]) :is(.btn,input,select,textarea,.pickRow,.day,.dayPanel,.dependencyPicker){border-radius:min(var(--radius),8px)}
+:root[data-theme]:not([data-theme=classic]) :is(input,select,textarea){background:var(--surface);color:var(--text);border-color:var(--border);accent-color:var(--blue)}
+:root[data-theme]:not([data-theme=classic]) ::placeholder{color:var(--dim);opacity:1}
+:root[data-theme]:not([data-theme=classic]) :is(button,input,select,textarea):focus-visible{outline:3px solid var(--link);outline-offset:3px}
+:root[data-theme]:not([data-theme=classic]) header :is(button,select):focus-visible{outline-color:#ffdc91}
+:root[data-theme]:not([data-theme=classic]) :is(.small,.kv .k,.kv .path,.credit,.colOrder li:before,#taskFinderCount,.taskResultMeta .small,.finderEmpty,.planItem .small,.ownerTable .closedRow td,.grip){color:var(--dim)}
+:root[data-theme]:not([data-theme=classic]) :is(.count,.pill,.next,.depPickHead,.ownerRow,.ownerTable th,.metaCommentsLink,.grey,.day.weekend){background:var(--soft);color:var(--text)}
+:root[data-theme]:not([data-theme=classic]) :is(.white,.outline){background:var(--surface);color:var(--navy)}
+:root[data-theme]:not([data-theme=classic]) .violet{background:var(--violet)}
+:root[data-theme]:not([data-theme=classic]) :is(.badge.file,.status,.day .n){background:var(--soft);color:var(--navy)}
+:root[data-theme]:not([data-theme=classic]) :is(.badge:not(.file),.status.closedSt){background:var(--success-bg);color:var(--success-text)}
+:root[data-theme]:not([data-theme=classic]) :is(.status.inprogress,.toast,.remNote){background:var(--warning-bg);color:var(--warning-text)}
+:root[data-theme]:not([data-theme=classic]) :is(.status.waiting,.error){background:var(--error-bg);color:var(--error-text)}
+:root[data-theme]:not([data-theme=classic]) :is(.ownOpen,.unsaved){color:var(--warning-text)}
+:root[data-theme]:not([data-theme=classic]) .ownClosed{color:var(--success-text)}
+:root[data-theme]:not([data-theme=classic]) .required>span:after{color:var(--red)}
+:root[data-theme]:not([data-theme=classic]) :is(.statusList label,.colOrder li,.head,.option,.checkRow,.remDay,.pickBar,.pickRow,.day,.dayPanel,.planItem,.picker,.dependencyPicker,.depPickHead,.dependencyItem,.ownerTable th,.ownerTable td,.taskResult,.credit,.outline){border-color:var(--border)}
+:root[data-theme]:not([data-theme=classic]) :is(.statusList label.current,.day.sel,.checkRow,.remDay:has(input:checked),.pickRow:has(.taskChk:checked),.dependencyItem.selected,.ownerRow:hover){background:var(--selected);border-color:var(--blue)}
+:root[data-theme]:not([data-theme=classic]) :is(.pickRow:hover,.ownerRow:hover){border-color:var(--blue)}
+:root[data-theme]:not([data-theme=classic]) .dependencyItem:hover{background:var(--soft)}
+:root[data-theme]:not([data-theme=classic]) .metaCommentsLink:hover{background:var(--selected);color:var(--navy)}
+:root[data-theme]:not([data-theme=classic]) .commentsLink{color:var(--link)}
+:root[data-theme]:not([data-theme=classic]) .commentsLink:hover{color:var(--navy)}
+:root[data-theme]:not([data-theme=classic]) .commentMeta .status{background:var(--accent);color:#fff}
+/* Game-inspired materials are decorative: labels, hit targets and task actions stay intact. */
+:root:is([data-theme=retro],[data-theme=minecraft],[data-theme=gaming]):not([data-theme=classic]) .btn{
+  position:relative;min-height:36px;border:2px solid #0b120f;
+  box-shadow:inset 2px 2px 0 #ffffff40,inset -2px -2px 0 #0005,0 3px 0 #080d13;
+}
+:root:is([data-theme=retro],[data-theme=minecraft],[data-theme=gaming]):not([data-theme=classic]) .btn:not(:disabled):hover{
+  outline:2px solid var(--link);outline-offset:2px;
+}
+:root:is([data-theme=retro],[data-theme=minecraft],[data-theme=gaming]):not([data-theme=classic]) .btn:not(:disabled):active{
+  transform:translateY(2px);box-shadow:inset 2px 2px 0 #0006;
+}
+:root[data-theme=retro]:not([data-theme=classic]) header{border-bottom:4px solid #cf702d;box-shadow:0 4px 0 #080e09}
+:root[data-theme=retro]:not([data-theme=classic]) :is(.side,.card,dialog){
+  border-top:2px solid #83916b;border-right:2px solid #0a120c;border-bottom:2px solid #0a120c;
+}
+:root[data-theme=retro]:not([data-theme=classic]) :is(.title,.head){text-shadow:2px 2px #000}
+:root[data-theme=retro]:not([data-theme=classic]) :is(.pill,.status,.count,.next,.badge){
+  border-radius:1px;border:1px solid #71825d;box-shadow:2px 2px 0 #0a120c;
+}
+:root[data-theme=retro]:not([data-theme=classic]) .btn{text-shadow:1px 1px #0006;letter-spacing:.02em}
+:root[data-theme=retro]:not([data-theme=classic]) .day.sel{box-shadow:inset 0 -4px 0 #ecac52}
+:root[data-theme=minecraft]:not([data-theme=classic]) :is(.side,.card,dialog){border-top:3px solid #4b5042;border-right:3px solid #4b5042;border-bottom:3px solid #4b5042}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn{
+  --item-art:var(--item-stone);border-color:#303428;color:#fff;text-shadow:2px 2px #0008;
+  background-image:repeating-linear-gradient(0deg,#ffffff05 0 3px,#00000005 3px 6px);
+}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn::before{
+  content:"";display:inline-block;width:20px;height:20px;margin-right:7px;vertical-align:-5px;
+  background:var(--item-art) center/contain no-repeat;image-rendering:pixelated;
+}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn.blue{--item-art:var(--item-gem)}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn.green{--item-art:var(--item-grass)}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn.violet{--item-art:var(--item-tool)}
+:root[data-theme=minecraft]:not([data-theme=classic]) :is(.btn.grey,.btn.outline,.btn.white){background-color:#626759}
+:root[data-theme=minecraft]:not([data-theme=classic]) .btn.outline{--item-art:var(--item-chest)}
+:root[data-theme=minecraft]:not([data-theme=classic]) .dayNav .btn::before{display:none}
+:root[data-theme=minecraft]:not([data-theme=classic]) :is(input,select,textarea,.count,.pill,.next,.day,.pickRow,.depBadge,.status){
+  border-radius:0;box-shadow:inset 2px 2px 0 #0003,inset -2px -2px 0 #fff9;
+}
+:root[data-theme=minecraft]:not([data-theme=classic]) :is(input,select,textarea){background-color:#f0efe5}
+:root[data-theme=minecraft]:not([data-theme=classic]) .day.sel{outline:2px solid #426329;outline-offset:1px}
+:root[data-theme=gaming]:not([data-theme=classic]) header{border-bottom:2px solid #61deed;box-shadow:0 4px 20px #28cbed30}
+:root[data-theme=gaming]:not([data-theme=classic]) .brandBlock h1{text-shadow:0 0 18px #57d8ff90}
+:root[data-theme=gaming]:not([data-theme=classic]) :is(.side,.card,dialog){
+  border-top:1px solid #7494a9;border-right:1px solid #35475e;border-bottom:2px solid #070e1a;
+  background-image:linear-gradient(135deg,#9bd8ff08,transparent 45%);
+}
+:root[data-theme=gaming]:not([data-theme=classic]) .btn{
+  border-color:#091320;box-shadow:inset 0 2px 0 #c2f2ff55,inset 0 -2px 0 #0005,0 4px 0 #020611,0 6px 10px #0005;
+  background-image:linear-gradient(165deg,#ffffff14,transparent 45%,#00000018);
+  transition:transform .12s ease,box-shadow .12s ease;
+}
+:root[data-theme=gaming]:not([data-theme=classic]) .btn:not(:disabled):hover{transform:translateY(-2px);box-shadow:inset 0 2px 0 #c2f2ff55,0 6px 0 #020611,0 0 15px #54d8ff40}
+:root[data-theme=gaming]:not([data-theme=classic]) .btn:not(:disabled):active{transform:translateY(2px);box-shadow:inset 0 2px 4px #0005}
+:root[data-theme=gaming]:not([data-theme=classic]) :is(.count,.next,.dayPanel){border:1px solid #486078;box-shadow:inset 0 2px 5px #0005}
+:root[data-theme=gaming]:not([data-theme=classic]) :is(input,select,textarea){box-shadow:inset 0 2px 5px #0006}
+@media(prefers-reduced-motion:reduce){
+  :root:is([data-theme=retro],[data-theme=minecraft],[data-theme=gaming]):not([data-theme=classic]) .btn{transition:none}
+  :root:is([data-theme=retro],[data-theme=minecraft],[data-theme=gaming]):not([data-theme=classic]) .btn:not(:disabled):is(:hover,:active){transform:none}
+}
+@media(max-width:420px){
+  :root[data-theme]:not([data-theme=classic]) .layout>*{min-width:0}
+  :root[data-theme]:not([data-theme=classic]) .dayNav b{min-width:0;flex:1}
+  :root[data-theme]:not([data-theme=classic]) .dayNav .btn{flex:none}
+}

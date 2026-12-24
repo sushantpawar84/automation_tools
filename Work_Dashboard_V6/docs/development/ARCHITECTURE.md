@@ -21,9 +21,9 @@ Work_Dashboard_V6/
 │   ├── js/
 │   └── locales/                One <language>.json catalog per language (used by page AND server)
 ├── assets/                     App icons used by the desktop shortcuts
-├── scripts/                    start_orqestra.ps1 (Windows startup window), build_release.ps1 (Windows release ZIP), check_prerequisites.py, desktop-shortcut scripts, run_e2e.ps1/.sh
-├── runtime/                    Windows release package only (not in git): Python embeddable + wheels installed on first start
-├── dist/                       build_release.ps1 output: ORQESTRA_<version>_windows.zip (not in git)
+├── scripts/                    start_orqestra.ps1 (Windows startup window), build_release.py (cross-platform ZIPs), build_release.ps1 (Windows wrapper), prerequisite/shortcut/test scripts
+├── runtime/                    Optional local downloaded runtimes; excluded from release ZIPs
+├── dist/                       ORQESTRA_<version>_windows.zip / _macos.zip + SHA-256 checksums (not in the source repository)
 ├── tests/e2e/                  Automated UI tests (Sanity + Full regression), see TESTING.md
 ├── docs/                       user-guide/, development/, release-notes/
 ├── dashboard_config.json       Runtime: selected workbook/sheet/columns (created automatically, not in git)
@@ -69,11 +69,14 @@ All writes go through `use_book(..., write=True)`:
 
 Plain HTML/CSS/JS, no build step. Scripts are classic (non-module) scripts loaded in order at the end of
 `index.html`, so top-level functions and `let`/`const` state are shared and inline `onclick` handlers keep working.
+The exception is `js/themes.js`, loaded in the head to restore the browser's `dashTheme` preference before the
+body is painted; `app.js` initializes its selector and translated storage notices after the language loads.
 
 | File | Responsibility |
 |---|---|
 | `js/core.js` | Shared state (`data`, `cfg`), `$`, HTML escaping (`esc`, `q`), messages (`show()` writes into the top-most open dialog), API client (`post`, sends the language) |
 | `js/i18n.js` | `t(key, params)`, `tf(field)`, `data-i18n*` attributes, language selector, loads `locales/<lang>.json` |
+| `js/themes.js` | Seven allowlisted themes, early `data-theme` restoration, browser-local preference, theme-change event for report charts |
 | `js/forms.js` | Form validation (required fields, invalid dates, Start Date <= Due Date) shown inside the dialog; forms are `novalidate` because browser bubbles render behind modal dialogs |
 | `js/dependencies.js` | Dependency picker component |
 | `js/data.js` | Loading tasks and workbook details |
@@ -90,6 +93,12 @@ Plain HTML/CSS/JS, no build step. Scripts are classic (non-module) scripts loade
 
 CSS is split the same way (`base`, `layout`, `today`, `dialogs`, `task-finder`, `add-existing`, `planner`, `dependencies`,
 `reports`, `responsive`). Load order matters: `responsive.css` is last so its media queries win.
+`themes.css` loads immediately before `responsive.css`. Its palette tokens and component overrides are scoped to
+non-classic themes so Classic keeps the original styles. New components should use these surface/text/status tokens
+with classic-color fallbacks where needed (for example, the report due-date tiles).
+Retro, Minecraft and 3D Gaming add scoped material/button treatments after the shared overrides; item icons are
+decorative inline SVG backgrounds, not replacements for accessible button labels. Raised-button motion is disabled
+under `prefers-reduced-motion`. Removed theme IDs use the same explicit notice and Classic fallback as invalid preferences.
 The task API keeps `allTasks` as the open-task collection used by existing workflows and also returns `tasks`, containing
 all workbook tasks regardless of status, for the task finder.
 
@@ -111,3 +120,14 @@ to English. Task data from Excel, the ORQESTRA brand and tagline, and the copyri
 - `TODAY_DASHBOARD_DATA_DIR` (optional environment variable) - folder for `dashboard_config.json` and
   `today_state.json`; defaults to the app folder.
 - Test-only switches (`_PORT`, `_NO_BROWSER`, `_NO_EXCEL`, `_TODAY`, `_PICK_FILE`, `_SAVE_PATH`) are described in TESTING.md.
+
+## Release packaging
+`scripts/build_release.py` selects git-visible files through explicit application/platform allowlists. It rejects
+unsafe version strings and symlinks, excludes local data and developer/runtime folders, adds the repository license
+and notice, and records `VERSION.txt` / `release.json`. macOS shell files use LF and Unix mode 0755 in the ZIP even
+when built on Windows. Builds do not bundle Python or install dependencies. Existing archive names are not reused.
+
+The repository-level `.github/workflows/orqestra-release.yml` builds on Windows and macOS runners, tests the extracted
+server, and uploads archives/checksums. A dependent publish job verifies both outputs and pushes them to
+`sushantpawar84/builds_tutorials` using `ORQESTRA_BUILDS_TOKEN`, scoped only to that destination. Main-branch releases
+use `6.<run_id>.<run_attempt>` rather than modifying source files or tags. See the root README for setup and retry rules.
