@@ -72,6 +72,10 @@
   text-transform: uppercase;
 }
 
+:root[data-theme=classic] .commentMeta .status {
+  color: #000;
+}
+
 .commentText {
   color: var(--text);
   line-height: 1.5;

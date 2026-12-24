@@ -58,6 +58,7 @@ Set `E2E_KEEP=1` to keep the temporary folder (with `server.log`) for debugging.
 | `test_dependencies.py` | picker select/unselect, checkbox, search, Done / Esc / outside click, badges, self excluded, existing dependencies |
 | `test_planner.py` | 7-day strip, planning a day, picker filter, removing, editing and creating tasks from the planner, unsaved-changes prompt, failed save in dialog |
 | `test_completed.py` | closed task list and newly completed tasks |
+| `test_comments.py` | viewing and completing tasks with comments; black comment-status text only in Classic, preserving other themes and task-card status colors |
 | `test_reports.py` | status/priority data incl. closed tasks, due-date tiles, owner workload, owner popup (columns, order, overdue, closed), Unassigned |
 | `test_workbook_setup.py` | Column settings (detection, validation in dialog, header row, save), Select Excel file, Create new Excel (column order, move, reset), reminders |
 | `test_i18n.py` | all 15 catalogs consistent, every key used in code exists, language switch + persistence, translated validation and server messages, unsafe language codes, **every screen in every language** shows no untranslated key |

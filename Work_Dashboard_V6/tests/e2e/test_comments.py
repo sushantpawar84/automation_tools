@@ -68,6 +68,28 @@ def test_view_comments_dialog_opens(app):
     expect(dlg.locator('#commentTaskTitle')).to_contain_text('Prepare release notes')
 
 
+@pytest.mark.sanity
+def test_comment_status_is_black_only_in_classic_theme(app):
+    p = app.page
+    card = app.card('T-002')
+    card.locator('[data-act="status"]').click()
+    p.locator('#statusDlg input[name=newStatus][value="Waiting"]').check()
+    p.locator('#statusComment').fill('Waiting for review')
+    p.locator('#statusDlg button[type=submit]').click()
+    expect(card).to_contain_text('Current status: Waiting')
+    card_status_color = card.locator('.status').evaluate('el=>getComputedStyle(el).color')
+
+    for theme in ('classic', 'dark', 'retro', 'minecraft', 'beach', 'feel', 'gaming', 'classic'):
+        p.locator('#themeSelect').select_option(theme)
+        card.locator('.metaCommentsLink').click()
+        status = p.locator('#commentsDlg .commentMeta .status')
+        expect(status).to_have_text('Waiting')
+        expect(status).to_have_css('color', 'rgb(0, 0, 0)' if theme == 'classic' else 'rgb(255, 255, 255)')
+        p.locator('#commentsDlg .head button').click()
+        if theme == 'classic':
+            expect(card.locator('.status')).to_have_css('color', card_status_color)
+
+
 def test_view_comments_shows_no_comments_message(app):
     # T-001 may not have comments, so check the message
     card = app.card('T-001')
