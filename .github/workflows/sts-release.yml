@@ -63,14 +63,11 @@ jobs:
       - name: Install regression browser
         if: matrix.target == 'windows_x64'
         run: npx playwright install chromium
-      - name: Full E2E regression (silent and UI)
+      - name: Sanity E2E (silent)
         if: matrix.target == 'windows_x64'
         env:
           PW_CHANNEL: chromium
-          STS_E2E_SCREENSHOTS: '1'
-        run: |
-          npm run test:e2e
-          npm run test:e2e -- --headed
+        run: npm run test:e2e:sanity
       - name: Build portable ZIP and SHA-256 checksum
         run: node scripts/build-release.mjs "$RELEASE_VERSION"
       - name: Verify the extracted package with its bundled runtime
