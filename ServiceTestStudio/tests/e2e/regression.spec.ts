@@ -47,6 +47,25 @@ async function sampleProject(request: APIRequestContext) {
   return { p, soap, rest, op };
 }
 
+/** The "REST flow" test-case file (Get account + Invalid transfer); built here so tests that use it also run alone (e.g. `--grep @sanity`). */
+async function restFlow(request: APIRequestContext): Promise<TestCaseFile> {
+  const ids = await sampleProject(request);
+  const restCase = (id: string, name: string, extra: Partial<TestCase>): TestCase => ({
+    id, name, description: '', serviceId: ids.rest.id, operationId: ids.op(ids.rest, 'account (GET)'), enabled: true, status: 'ready',
+    method: 'GET', path: '/api/accounts/{accountId}', headers: { Authorization: 'Bearer ${token}' }, body: '', extract: [], dependsOn: [], tags: [],
+    assertions: [{ id: '1', type: 'statusCode', expected: '200' }, { id: '2', type: 'jsonPathEquals', path: 'status', expected: 'ACTIVE' }], ...extra,
+  });
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'rest', serviceId: ids.rest.id, serviceName: ids.rest.name,
+    cases: [
+      restCase('r1', 'Get account', {}),
+      restCase('r2', 'Invalid transfer', { operationId: ids.op(ids.rest, 'transfer (POST)'), method: 'POST', path: '/api/transfers', headers: {}, body: '{"from":"1001","to":"2002","amount":0}', assertions: [{ id: '1', type: 'statusCode', expected: '201' }] }),
+    ],
+  };
+  disk['REST flow'] = file;
+  return file;
+}
+
 const SHOTS = process.env.STS_E2E_SCREENSHOTS === '1';
 
 /**
@@ -474,21 +493,8 @@ test('AC-06/09: cancellation, transport errors and secret masking are reported c
   await expect(liveOutcome(page, 'After slow')).toContainText('Not run');
 
   // REST: a passing run using variables, then a transport error against an unreachable endpoint.
-  const restCase = (id: string, name: string, extra: Partial<TestCase>): TestCase => ({
-    id, name, description: '', serviceId: ids.rest.id, operationId: ids.op(ids.rest, 'account (GET)'), enabled: true, status: 'ready',
-    method: 'GET', path: '/api/accounts/{accountId}', headers: { Authorization: 'Bearer ${token}' }, body: '', extract: [], dependsOn: [], tags: [],
-    assertions: [{ id: '1', type: 'statusCode', expected: '200' }, { id: '2', type: 'jsonPathEquals', path: 'status', expected: 'ACTIVE' }], ...extra,
-  });
-  const restFile: TestCaseFile = {
-    schemaVersion: 1, name: 'rest', serviceId: ids.rest.id, serviceName: ids.rest.name,
-    cases: [
-      restCase('r1', 'Get account', {}),
-      restCase('r2', 'Invalid transfer', { operationId: ids.op(ids.rest, 'transfer (POST)'), method: 'POST', path: '/api/transfers', headers: {}, body: '{"from":"1001","to":"2002","amount":0}', assertions: [{ id: '1', type: 'statusCode', expected: '201' }] }),
-    ],
-  };
-  disk['REST flow'] = restFile;
   await page.getByRole('link', { name: /Test cases/ }).click();
-  await openCases(page, 'REST flow');
+  await openCases(page, 'REST flow', await restFlow(request));
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'QA' });
   await startRunAndWait(page);
@@ -514,7 +520,7 @@ test('AC-06/09: cancellation, transport errors and secret masking are reported c
 
 test('run tests: the service URL defaults to the environment and can be changed from a list or typed for one run @sanity', async ({ page, request }) => {
   await go(page, 'testcases');
-  await openCases(page, 'REST flow');
+  await openCases(page, 'REST flow', await restFlow(request));
   await page.getByRole('link', { name: /Run tests/ }).click();
   const url = page.getByLabel('Service URL', { exact: true });
   await page.getByLabel('Environment').selectOption({ label: 'Broken REST' });
@@ -841,7 +847,7 @@ test('bulk "Mark selected ready" applies only to high/medium-confidence generate
 
 test('starting a run asks for run-time variable values, which can be skipped', async ({ page, request }) => {
   await go(page, 'testcases');
-  await openCases(page, 'REST flow');
+  await openCases(page, 'REST flow', await restFlow(request));
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'Service default endpoints' });
 
@@ -887,7 +893,7 @@ test('starting a run asks for run-time variable values, which can be skipped', a
 
 test('run tests: the run-time values dialog fills variables with random data, one at a time or all at once (credentials are left as they are) @sanity', async ({ page, request }) => {
   await go(page, 'testcases');
-  await openCases(page, 'REST flow');
+  await openCases(page, 'REST flow', await restFlow(request));
   await page.getByRole('link', { name: /Run tests/ }).click();
   await page.getByLabel('Environment').selectOption({ label: 'Service default endpoints' });
   await page.getByRole('button', { name: /Start run/ }).click();
