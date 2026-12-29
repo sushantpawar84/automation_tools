@@ -1,4 +1,4 @@
-name: Service Test Studio Windows and macOS releases
+name: Service Test Studio Windows releases
 
 on:
   workflow_dispatch:
@@ -15,27 +15,52 @@ concurrency:
   group: sts-release
   cancel-in-progress: false
 
-env:
-  RELEASE_VERSION: 0.${{ github.run_id }}.${{ github.run_attempt }}
-
 jobs:
+  version:
+    name: Reserve release version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.reserve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reserve the next version (sts-vX.Y.Z tag)
+        id: reserve
+        shell: bash
+        run: |
+          # The next version is the latest sts-v tag + 1 patch. ServiceTestStudio/package.json sets the minimum,
+          # so raising major/minor there starts a new series. Pushing the tag reserves the version; a tag pushed
+          # by a concurrent run makes the push fail and the next number is tried.
+          base=$(node -p "require('./ServiceTestStudio/package.json').version")
+          for attempt in 1 2 3 4 5; do
+            git fetch --force --tags --quiet origin
+            latest=$(git tag -l 'sts-v*' | sed 's/^sts-v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+            if [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n1)" != "$latest" ]; then
+              next="$base"
+            else
+              IFS=. read -r major minor patch <<< "$latest"
+              next="$major.$minor.$((patch + 1))"
+            fi
+            if git tag "sts-v$next" "$GITHUB_SHA" && git push --quiet origin "refs/tags/sts-v$next"; then
+              echo "version=$next" >> "$GITHUB_OUTPUT"
+              echo "Reserved Service Test Studio version **$next** (previous: ${latest:-none}, tag \`sts-v$next\`)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git tag -d "sts-v$next" >/dev/null 2>&1 || true
+            sleep $((attempt * 3))
+          done
+          echo "::error::Could not reserve a release version tag. Check that the workflow may push tags (rulesets on sts-v* tags)."
+          exit 1
+
   build:
-    name: Build and test (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-2022
-            target: windows_x64
-            arch: x64
-          - runner: macos-15
-            target: macos_arm64
-            arch: arm64
-          - runner: macos-15-intel
-            target: macos_x64
-            arch: x64
+    name: Build and test Windows packages
+    needs: version
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
     defaults:
       run:
         working-directory: ServiceTestStudio
@@ -47,13 +72,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          architecture: ${{ matrix.arch }}
+          architecture: x64
           cache: npm
           cache-dependency-path: ServiceTestStudio/package-lock.json
-      - name: Verify native runtime architecture
-        env:
-          EXPECTED_ARCH: ${{ matrix.arch }}
-        run: node --input-type=module -e "import assert from 'node:assert/strict'; assert.equal(process.arch, process.env.EXPECTED_ARCH)"
       - name: Install locked dependencies
         run: npm ci --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Build and type-check
@@ -61,32 +82,39 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
       - name: Install regression browser
-        if: matrix.target == 'windows_x64'
         run: npx playwright install chromium
       - name: Sanity E2E (silent)
-        if: matrix.target == 'windows_x64'
         env:
           PW_CHANNEL: chromium
         run: npm run test:e2e:sanity
-      - name: Build portable ZIP and SHA-256 checksum
+      - name: Build standalone and server packages
         run: node scripts/build-release.mjs "$RELEASE_VERSION"
-      - name: Verify the extracted package with its bundled runtime
-        run: npm run test:release -- "dist/STS_${RELEASE_VERSION}_${{ matrix.target }}.zip" "$RELEASE_VERSION"
+      - name: Verify both packages as users run them (incl. installing the auto-start task)
+        env:
+          STS_TEST_SERVICE: '1'
+        run: |
+          for kind in standalone server; do
+            npm run test:release -- "dist/STS_${RELEASE_VERSION}_windows_x64_${kind}.zip" "$RELEASE_VERSION"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}
+          name: STS_${{ env.RELEASE_VERSION }}_windows_x64
           path: |
-            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}.zip
-            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_${{ matrix.target }}.zip.sha256
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_windows_x64_standalone.zip
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_windows_x64_standalone.zip.sha256
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_windows_x64_server.zip
+            ServiceTestStudio/dist/STS_${{ env.RELEASE_VERSION }}_windows_x64_server.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
   publish:
-    name: Publish complete release to builds_tutorials
-    needs: build
+    name: Publish release to builds_tutorials
+    needs: [version, build]
     if: github.repository == 'sushantpawar84/automation_tools' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Prepare destination write credentials
         env:
@@ -111,25 +139,20 @@ jobs:
           echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          pattern: STS_${{ env.RELEASE_VERSION }}_*
+          name: STS_${{ env.RELEASE_VERSION }}_windows_x64
           path: incoming
-          merge-multiple: true
-      - name: Verify all three archives before publishing
+      - name: Verify both packages before publishing
         shell: bash
         run: |
           cd incoming
-          for target in windows_x64 macos_arm64 macos_x64; do
-            archive="STS_${RELEASE_VERSION}_${target}.zip"
-            if [ ! -f "$archive" ] || [ ! -f "$archive.sha256" ]; then
-              echo "::error::All platforms must be built for this attempt. Choose Re-run all jobs, not Re-run failed jobs."
-              exit 1
-            fi
+          for kind in standalone server; do
+            archive="STS_${RELEASE_VERSION}_windows_x64_${kind}.zip"
             sha256sum --check "$archive.sha256"
             unzip -tq "$archive"
             test "$(unzip -p "$archive" ServiceTestStudio/VERSION.txt | tr -d '\r')" = "$RELEASE_VERSION"
             test "$(stat -c%s "$archive")" -lt 99614720
           done
-          test "$(find . -type f | wc -l)" -eq 6
+          test "$(find . -type f | wc -l)" -eq 4
       - name: Check out the destination repository
         shell: bash
         run: |
@@ -143,8 +166,8 @@ jobs:
         run: |
           target="Service_Test_Studio/builds"
           mkdir -p "$target"
-          for platform in windows_x64 macos_arm64 macos_x64; do
-            archive="STS_${RELEASE_VERSION}_${platform}.zip"
+          for kind in standalone server; do
+            archive="STS_${RELEASE_VERSION}_windows_x64_${kind}.zip"
             test ! -e "$target/$archive"
             test ! -e "$target/$archive.sha256"
             cp "../incoming/$archive" "../incoming/$archive.sha256" "$target/"
@@ -152,7 +175,7 @@ jobs:
           done
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Publish Service Test Studio $RELEASE_VERSION for Windows and macOS" \
+          git commit -m "Publish Service Test Studio $RELEASE_VERSION (Windows standalone and server)" \
             -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then

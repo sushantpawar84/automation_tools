@@ -23,71 +23,79 @@ installs and runs the server, everyone else signs in from a browser.
 
 Also see: [Moving your data](#moving-your-data) · [Updating](#updating) · [Troubleshooting](#troubleshooting)
 
-## Portable Windows and macOS builds
+## Windows release packages
 
-Download the appropriate `STS_<version>_<platform>_<architecture>.zip` from
+Every release is published as two Windows x64 ZIPs in
 [Service Test Studio builds](https://github.com/sushantpawar84/builds_tutorials/tree/main/Service_Test_Studio/builds).
-Windows x64, macOS Apple Silicon (`arm64`) and macOS Intel (`x64`) are built separately.
-Each ZIP includes Node.js 24, production dependencies, the server, and the built UI.
-**No Node.js installation, npm install, or local build is required.** The source-install steps below are an alternative.
+Both contain the Node.js 24 runtime, the server bundled and minified into `app\sts.mjs` (no TypeScript sources and no
+`node_modules`) and the built UI. **Nothing has to be installed: no Node.js, npm, build or IIS.**
+The source-install steps below are an alternative for development.
 
-1. Verify the ZIP against the accompanying `.sha256` file (`Get-FileHash -Algorithm SHA256` on Windows,
-   `shasum -a 256 -c <archive>.sha256` on macOS).
-2. Extract the entire ZIP to a writable folder.
-3. Open `ServiceTestStudio/Start-STS.cmd` on Windows or `ServiceTestStudio/Start-STS.command` on macOS.
-4. Keep the terminal open, visit `http://127.0.0.1:4173`, and sign in as `admin` using the one-time password
-   printed in the terminal. Stop the server with **Ctrl+C**.
+| Package | Use it for | Start |
+|---|---|---|
+| `STS_<version>_windows_x64_standalone.zip` | One person on their own computer | Double-click **`Start-STS.bat`**: the studio starts on `http://127.0.0.1:4173` (this computer only) and the browser opens. Keep the window open; **Ctrl+C** stops it. |
+| `STS_<version>_windows_x64_server.zip` | A shared web server for a team | Edit **`STS-Server-Settings.cmd`** (port, data folder, HTTPS cookies, allowed hosts), then right-click **`Install-STS-Service.bat` > Run as administrator**, or double-click **`Start-STS-Server.bat`** to run it in a console. |
 
-These are portable, unsigned packages, not installers or notarized Mac apps. macOS may require approval in
-**System Settings > Privacy & Security** for the downloaded launcher/runtime; approve only a trusted download.
-If extraction loses executable permissions, run `chmod +x Start-STS.command runtime/node` from the extracted folder.
-Supported operating systems follow Node.js 24's requirements (Windows 10/Server 2016 or newer, macOS 13.5 or newer).
-The server still listens on all interfaces by default; set `STS_HOST=127.0.0.1` for local-only access.
-All configuration variables below remain available.
+1. Verify the ZIP against its `.sha256` file (`Get-FileHash -Algorithm SHA256 <zip>`), then extract the whole ZIP to
+   a writable folder (for the server package a permanent one, e.g. `C:\ServiceTestStudio`).
+2. Sign in as `admin` with the one-time password printed in the window (server task: in `logs\sts-server.log`) and
+   choose your own password.
 
-The first start creates a fresh `data/sts.db`; packages never contain development databases, credentials, or test results.
-To update, stop the old server, extract the new release separately and move the existing `data` folder into it,
-or keep a stable external `STS_DATA_DIR`. Back up the database first. Do not run two releases against the same database.
-For password recovery, run `runtime\node.exe server\reset-admin.ts` on Windows or
-`./runtime/node server/reset-admin.ts` on macOS from the extracted folder.
+**Server package details.** The bundled Node.js server is the web server and listens on all interfaces
+(`STS_HOST=0.0.0.0`, port 4173). `Install-STS-Service.bat` registers the scheduled task *Service Test Studio*, which
+runs as SYSTEM at every system start (no time limit, restarts after a failure), writes to `logs\sts-server.log`, and
+opens the port in Windows Firewall. `Restart-STS-Service.bat` applies changed settings, and `Uninstall-STS-Service.bat`
+removes the task and the firewall rule but keeps the data. For HTTPS, put a TLS reverse proxy (IIS ARR, nginx, a load
+balancer, …) in front and set `STS_SECURE_COOKIES=1`. Every `STS_*` setting in this guide can be added to
+`STS-Server-Settings.cmd`. Environment variables that are already set take precedence.
+
+**Both packages.** The first start creates a fresh `data\sts.db` next to the launcher (server package: `STS_DATA_DIR`).
+Packages never contain development databases, credentials or test results. To update, stop the studio (server:
+`Uninstall-STS-Service.bat`), extract the new version separately, and move the `data` folder into it (or keep
+`STS_DATA_DIR` outside both). Then start it again (server: `Install-STS-Service.bat` in the new folder). Back up the
+database first, and never run two releases against the same database. To recover the admin password, run **`Reset-Admin.bat`**.
+The packages are unsigned. Supported systems follow Node.js 24: Windows 10 / Server 2016 or newer.
 
 ### Release automation (maintainers)
 
 The independent [STS release workflow](../.github/workflows/sts-release.yml) runs on pushes to `main` that change
-STS or its workflow, and via **Actions > Service Test Studio Windows and macOS releases > Run workflow**.
-Other projects' workflows are unchanged. Version `0.<GitHub run ID>.<run attempt>` is unique for every run/re-run,
-shared by all three archives, and reported by the packaged server. The source package version is not committed back.
-Use **Re-run all jobs** for a new attempt: partial re-runs cannot publish a mixture of versions.
+STS or its workflow, and via **Actions > Service Test Studio Windows releases > Run workflow**. It has three jobs:
+
+1. **Reserve release version.** Reads the latest `sts-vX.Y.Z` tag, adds 1 to the patch number, and pushes the new tag
+   on the built commit to reserve it (if a concurrent run took the number, the next one is tried). The version in
+   `ServiceTestStudio/package.json` is the minimum: raise major or minor there to start a new series (e.g. `0.3.0`).
+   Every run, and every **Re-run all jobs**, gets a new version. *Re-run failed jobs* keeps the reserved one.
+2. **Build and test.** Type-check/build, unit tests and the sanity E2E suite. It then builds both packages with
+   `scripts/build-release.mjs` and checks each extracted package through its own `.bat` launcher (no Node.js on `PATH`):
+   contents (minified bundle only), health and version, UI assets, admin sign-in, `Reset-Admin.bat`, and for the
+   server package installing, using and removing the auto-start task.
+3. **Publish.** Verifies the checksums and versions, then commits the four files to `Service_Test_Studio/builds` on
+   `main` of `builds_tutorials`. Existing versions and unrelated files are kept.
+
+Publishing runs only for `main`. Builds started on other branches still reserve a version and keep their packages
+as run artifacts (30 days). Archives must stay below 95 MiB, GitHub's per-file limit.
 
 One-time publishing setup:
 
 1. Create a dedicated SSH deploy-key pair. Add its public key to `sushantpawar84/builds_tutorials` under
    **Settings > Deploy keys**, with **Allow write access** enabled.
 2. Store its private key as the `STS_BUILDS_SSH_KEY` Actions secret in `sushantpawar84/automation_tools`.
-   Never commit either credentials or private keys.
-3. Ensure destination `main` branch rules allow that deploy key to push. The normal workflow `GITHUB_TOKEN`
-   cannot write to a different repository.
+   The workflow tolerates a missing final newline or CRLF line endings, and prints the key fingerprint to compare with
+   the deploy key. Never commit either key.
+3. Ensure destination `main` branch rules allow that deploy key to push, and that no tag ruleset blocks the workflow
+   from pushing `sts-v*` tags in `automation_tools`.
 
-The workflow type-checks/builds and runs unit tests on all platforms, runs full silent/headed browser regressions on
-Windows, then checks every extracted package using its bundled Node.js with an empty `PATH`, isolated database,
-health/version checks, UI asset requests and an administrator login. Only after all builds pass does it verify
-ZIPs/checksums and commit the six files from `dist` to `Service_Test_Studio/builds` on destination `main`.
-Existing versions and unrelated files are retained. Builds on other branches are artifacts only.
-Archives must be below 95 MiB to stay under GitHub's per-file limit; artifacts are retained for 30 days even if
-publishing fails. Regular Git storage grows with every retained binary version.
-
-For a local build on the matching OS/architecture:
+For a local build on Windows x64 (the version must not exist yet):
 
 ```powershell
 npm ci
 npm run build:release -- 0.2.1
-npm run test:release -- dist\STS_0.2.1_windows_x64.zip 0.2.1
+npm run test:release -- dist\STS_0.2.1_windows_x64_standalone.zip 0.2.1
+npm run test:release -- dist\STS_0.2.1_windows_x64_server.zip 0.2.1
 ```
 
-On macOS use the matching `dist/STS_0.2.1_macos_arm64.zip` or `dist/STS_0.2.1_macos_x64.zip` path.
-Packaging requires network access to the public npm registry and the official Node.js license on GitHub;
-running the extracted application does not require network access except for services you test.
-`npm run build` clears `dist`, so copy any local archives elsewhere before the next build.
+Packaging downloads the official Node.js license from GitHub. Running the packages needs no network access except
+for the services you test. `npm run build` clears `dist`, so copy local archives elsewhere before the next build.
 
 ---
 
