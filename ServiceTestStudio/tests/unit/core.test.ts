@@ -17,6 +17,7 @@ import { serviceFromRestUrl, splitRestUrl } from '../../server/lib/rest.ts';
 import { envVariableAllowed, evaluate, fillPathParams, findCycles, jsonPath, maskText } from '../../server/lib/runner.ts';
 import { parseSoapUiProject } from '../../server/lib/soapui.ts';
 import { parseXml, XmlSafetyError } from '../../server/lib/xml.ts';
+import { validateWorkflow } from '../../server/lib/workflow.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = readFileSync(path.join(here, '..', 'fixtures', 'sample-soapui-project.xml'), 'utf8');
@@ -25,6 +26,65 @@ const MB = 15 * 1024 * 1024;
 const tc = (over: Partial<TestCase> = {}): TestCase => ({
   id: 'a', name: 'n', description: '', serviceId: 's', operationId: 'o', enabled: true, status: 'ready',
   headers: {}, body: '', assertions: [{ id: '1', type: 'statusCode', expected: '200' }], extract: [], dependsOn: [], tags: [], ...over,
+});
+
+describe('Step-specific workflow mappings', () => {
+  const repeated = (): Workflow => ({
+    id: 'WF001', name: 'Repeated cases', description: '',
+    steps: ['s1', 's2', 's3', 's4'].map((id) => ({
+      id, serviceId: 's', testCaseFile: 'Repeated', cases: [tc({ testCaseId: 'TC001', body: '{"homeId":"${homeId}","username":"${username}"}' })], caseIds: ['a'], options: {},
+    })),
+    variables: [
+      { id: 'v1', name: 'homeId', stepId: 's1', caseId: 'a', toStepId: 's2', toCaseId: 'a', from: 'request', source: 'variable', path: 'homeId' },
+      { id: 'v2', name: 'homeId', stepId: 's3', caseId: 'a', toStepId: 's4', toCaseId: 'a', from: 'request', source: 'variable', path: 'homeId' },
+    ],
+  });
+
+  it('keeps repeated names for distinct destinations, while rejecting ambiguous and invalid mappings', () => {
+    const w = repeated();
+    assert.deepEqual(validateWorkflow(w).variables, w.variables);
+    for (const [patch, message] of [
+      [{ toStepId: 's2' }, /destination must run after/],
+      [{ toStepId: 'missing' }, /choose the destination step/],
+      [{ toCaseId: 'missing' }, /selected destination test case/],
+      [{ toStepId: undefined }, /choose the destination step/],
+      [{ name: 'absent' }, /destination request has no/],
+      [{ stepId: 's1', toStepId: 's2' }, /defined twice for overlapping destinations/],
+      [{ toStepId: undefined, toCaseId: undefined }, /overlapping destinations/],
+    ] as const) {
+      assert.throws(() => validateWorkflow({ ...w, variables: [w.variables[0], { ...w.variables[1], ...patch }] }), message);
+    }
+    const legacy = { ...w.variables[0], toStepId: undefined, toCaseId: undefined };
+    assert.equal(validateWorkflow({ ...w, variables: [legacy] }).variables[0].toStepId, undefined);
+    const moved = { ...w, steps: [w.steps[0], w.steps[2], w.steps[1], w.steps[3]] };
+    assert.deepEqual(validateWorkflow(moved).variables, w.variables);
+    assert.throws(() => validateWorkflow({ ...w, steps: [...w.steps].reverse() }), /destination must run after/);
+  });
+
+  it('excludes mapped values only at their destination, including repeated test-data ids', () => {
+    const w = repeated();
+    const target = workflowTarget(w);
+    assert.deepEqual(target.entries.map((e) => e.passed), [[], ['homeId'], [], ['homeId']]);
+    assert.deepEqual(target.variables, ['homeId', 'username']);
+    assert.deepEqual(testDataTemplate(target), { WF001: { TC001: ['', ''] } });
+    const checked = readTestData({ WF001: { TC001: ['1001', 'first'] } }, target);
+    assert.deepEqual(checked.errors, []);
+    assert.deepEqual(checked.data?.cases.map((c) => c.values), [
+      { homeId: '1001', username: 'first' }, { username: 'first' },
+      { homeId: '1001', username: 'first' }, { username: 'first' },
+    ]);
+    assert.deepEqual(validateTestData(checked.data, target).errors, []);
+    const invalid = structuredClone(checked.data!);
+    invalid.cases[1].values!.homeId = 'wrong';
+    assert.match(validateTestData(invalid, target).errors.join(' '), /homeId.*cannot be given in test data/);
+    w.steps[0].options.a = { data: 'prompt', skip: true };
+    assert.deepEqual(workflowTarget(w).entries[1].passed, ['homeId']);
+    assert.deepEqual(promptVariables([
+      tc({ id: 'source', body: '${homeId}', extract: [{ name: 'homeId', source: 'variable', path: 'homeId', from: 'request', targetCaseId: 'target' }] }),
+      tc({ id: 'target', body: '${homeId}' }),
+      tc({ id: 'other', body: '${homeId}' }),
+    ]).map((v) => [v.name, v.usedBy.length]), [['homeId', 2]]);
+  });
 });
 
 describe('Request fields, random data and test data', () => {

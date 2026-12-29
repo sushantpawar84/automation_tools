@@ -34,14 +34,14 @@ export function runVariables(cases: TestCase[]): RunVariable[] {
       if (v) v.usedBy.push(tc.name);
       else found.set(n, { name: n, usedBy: [tc.name], sensitive: SENSITIVE_VARIABLE.test(n) });
     }
-    for (const x of tc.extract) extracted.add(x.name);
+    for (const x of tc.extract) if (!x.targetCaseId) extracted.add(x.name);
   }
   return [...found.values()];
 }
 
 /** Names that enabled cases take from a response (test-case extractions and workflow variables). */
-export function passedVariableNames(cases: Array<Pick<TestCase, 'enabled' | 'extract'>>): Set<string> {
-  return new Set(cases.filter((c) => c.enabled).flatMap((c) => c.extract.map((x) => x.name)));
+export function passedVariableNames(cases: Array<Pick<TestCase, 'enabled' | 'extract'>>, targetCaseId?: string): Set<string> {
+  return new Set(cases.flatMap((c) => c.extract.filter((x) => x.targetCaseId ? x.targetCaseId === targetCaseId : c.enabled).map((x) => x.name)));
 }
 
 /**
@@ -49,6 +49,15 @@ export function passedVariableNames(cases: Array<Pick<TestCase, 'enabled' | 'ext
  * the run, whatever its position (they are never asked for and never taken from test data).
  */
 export function promptVariables(cases: TestCase[]): RunVariable[] {
-  const passed = passedVariableNames(cases);
-  return runVariables(cases).filter((v) => !passed.has(v.name));
+  const found = new Map<string, RunVariable>();
+  for (const tc of cases) {
+    const passed = passedVariableNames(cases, tc.id);
+    for (const v of runVariables([tc])) {
+      if (passed.has(v.name)) continue;
+      const known = found.get(v.name);
+      if (known) known.usedBy.push(...v.usedBy);
+      else found.set(v.name, v);
+    }
+  }
+  return [...found.values()];
 }

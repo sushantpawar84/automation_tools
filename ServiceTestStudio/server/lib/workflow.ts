@@ -62,17 +62,38 @@ export function validateWorkflow(input: unknown): Workflow {
     }
     return { id: stepId, serviceId, testCaseFile: str(s.testCaseFile, 200).trim() || `Step ${n} test cases`, cases, caseIds, options };
   });
-  const names = new Set<string>();
+  const destinations = new Map<string, Array<string | undefined>>();
   const variables = (Array.isArray(w.variables) ? w.variables : []).map((v, i) => {
     const vname = str(v?.name, 100).trim();
     if (!VAR_NAME.test(vname)) throw new ValidationError(`Variable ${i + 1}: "${vname}" is not a valid name (letters, digits, "_", "-", "."; must not start with a digit).`);
-    if (names.has(vname)) throw new ValidationError(`Variable "${vname}" is defined twice.`);
-    names.add(vname);
     const stepId = str(v.stepId, 40);
     const step = steps.find((s) => s.id === stepId);
     if (!step) throw new ValidationError(`Variable "${vname}": choose the step it is taken from.`);
     const caseId = str(v.caseId, 200);
     if (!step.caseIds.includes(caseId)) throw new ValidationError(`Variable "${vname}": choose a selected test case of step ${steps.indexOf(step) + 1}.`);
+    let destination: { toStepId: string; toCaseId: string } | undefined;
+    if (v.toStepId !== undefined || v.toCaseId !== undefined) {
+      const toStepId = str(v.toStepId, 40);
+      const toCaseId = str(v.toCaseId, 200);
+      const target = steps.find((s) => s.id === toStepId);
+      if (!target) throw new ValidationError(`Variable "${vname}": choose the destination step, or select "All later cases".`);
+      if (!target.caseIds.includes(toCaseId)) throw new ValidationError(`Variable "${vname}": choose a selected destination test case of step ${steps.indexOf(target) + 1}.`);
+      const sourceIndex = steps.indexOf(step);
+      const targetIndex = steps.indexOf(target);
+      if (targetIndex < sourceIndex || (targetIndex === sourceIndex && target.caseIds.indexOf(toCaseId) <= step.caseIds.indexOf(caseId))) {
+        throw new ValidationError(`Variable "${vname}": the destination must run after the source. Choose a later step or test case.`);
+      }
+      if (!placeholderNames(target.cases.find((c) => c.id === toCaseId)!).includes(vname)) {
+        throw new ValidationError(`Variable "${vname}": the destination request has no \${${vname}} placeholder. Add it to the destination request or change the variable name.`);
+      }
+      destination = { toStepId, toCaseId };
+    }
+    const key = destination ? JSON.stringify([destination.toStepId, destination.toCaseId]) : undefined;
+    const previous = destinations.get(vname) ?? [];
+    if (previous.length && (key === undefined || previous.includes(undefined) || previous.includes(key))) {
+      throw new ValidationError(`Variable "${vname}" is defined twice for overlapping destinations. Choose different destination steps/test cases or use different names.`);
+    }
+    destinations.set(vname, [...previous, key]);
     if (!SOURCES.has(String(v.source))) throw new ValidationError(`Variable "${vname}": choose where the value is read from.`);
     const path = str(v.path, 500).trim();
     const from: 'request' | 'response' = v.from === 'request' ? 'request' : 'response';
@@ -83,7 +104,7 @@ export function validateWorkflow(input: unknown): Workflow {
       if (!placeholderNames(tc).includes(path)) throw new ValidationError(`Variable "${vname}": the request of “${tc.name}” has no \${${path}} variable.`);
     }
     if (!path) throw new ValidationError(`Variable "${vname}": enter the JSON path, XML element or header name to read.`);
-    return { id: str(v.id, 40) || randomUUID().slice(0, 8), name: vname, stepId, caseId, from, source: v.source as Workflow['variables'][number]['source'], path };
+    return { id: str(v.id, 40) || randomUUID().slice(0, 8), name: vname, stepId, caseId, ...destination, from, source: v.source as Workflow['variables'][number]['source'], path };
   });
   const out: Workflow = { kind: 'sts-workflow', schemaVersion: 1, id: str(w.id, 40) || `WF-${randomUUID().slice(0, 8)}`, name, description: str(w.description, 2000), steps, variables, updatedAt: new Date().toISOString() };
   if (w.testData !== undefined && w.testData !== null) out.testData = checkTestData(out, w.testData, str(w.testData.fileName, 200) || undefined);
@@ -126,7 +147,10 @@ export async function planWorkflow(w: Workflow, testData = w.testData): Promise<
     };
     for (const c of selected) {
       const extract = [...c.extract];
-      for (const v of w.variables) if (v.stepId === step.id && v.caseId === c.id) extract.push({ name: v.name, source: v.source, path: v.path, from: v.from ?? 'response' });
+      for (const v of w.variables) if (v.stepId === step.id && v.caseId === c.id) extract.push({
+        name: v.name, source: v.source, path: v.path, from: v.from ?? 'response',
+        ...(v.toStepId ? { targetCaseId: `w${w.steps.findIndex((s) => s.id === v.toStepId) + 1}-${v.toCaseId}` } : {}),
+      });
       plan.cases.push({ ...c, serviceId: step.serviceId, id: prefix + c.id, name: `Step ${n} · ${c.name}`, dependsOn: c.dependsOn.map((d) => remapDep(c, d)), extract });
       plan.stepOfCase.push(n);
       const o = step.options?.[c.id];
@@ -141,7 +165,7 @@ export async function planWorkflow(w: Workflow, testData = w.testData): Promise<
   plan.cases.forEach((c, i) => {
     if (!runs[i]) return;
     for (const name of placeholderNames(c)) {
-      const sources = plan.cases.map((x, j) => (runs[j] && x.extract.some((e) => e.name === name) ? j : -1)).filter((j) => j >= 0);
+      const sources = plan.cases.map((x, j) => (runs[j] && x.extract.some((e) => e.name === name && (!e.targetCaseId || e.targetCaseId === c.id)) ? j : -1)).filter((j) => j >= 0);
       if (!sources.length || sources.some((j) => j < i)) continue;
       const src = plan.cases[sources[0]];
       const part = src.extract.find((e) => e.name === name)?.from === 'request' ? 'request' : 'response';

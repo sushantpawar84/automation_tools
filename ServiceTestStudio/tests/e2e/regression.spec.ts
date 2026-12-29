@@ -2195,6 +2195,109 @@ test('workflows: "Read from: Variable" passes the value a ${variable} had in a r
   expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
 });
 
+test('workflows: repeated source and destination cases have independent step-specific request and response mappings @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const source: TestCaseFile = {
+    schemaVersion: 1, name: 'Scoped source', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id: 'source', name: 'Repeated source', serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'GetBalance'),
+      body: soapEnv('GetBalance', '<acc:AccountId>${homeId}</acc:AccountId><acc:Username>${username}</acc:Username>'),
+      assertions: [{ id: 'a', type: 'soapFaultAbsent' }] }],
+  };
+  const destination: TestCaseFile = {
+    schemaVersion: 1, name: 'Scoped destination', serviceId: ids.rest.id, serviceName: ids.rest.name,
+    cases: [{ ...base, id: 'destination', name: 'Repeated destination', serviceId: ids.rest.id, operationId: ids.op(ids.rest, 'transfer (POST)'),
+      method: 'POST', path: '/api/transfers', body: '{"amount":1,"homeId":"${homeId}","username":"${username}","responseCode":"${responseCode}"}',
+      assertions: [{ id: 'a', type: 'statusCode', expected: '201' }] }],
+  };
+  await newWorkflow(page, 'Scoped repetitions', [
+    [SOAP_SERVICE, source.name, source], [REST_SERVICE, destination.name, destination],
+    [SOAP_SERVICE, source.name, source], [REST_SERVICE, destination.name, destination],
+  ]);
+  let number = 0;
+  for (const [from, to] of [[1, 2], [3, 4]]) {
+    for (const [name, part, path] of [['homeId', 'request', 'AccountId'], ['username', 'request', 'Username'], ['responseCode', 'response', 'StatusCode']]) {
+      await page.getByRole('button', { name: '+ Add variable' }).click();
+      const variable = page.getByRole('group', { name: `Variable ${++number}`, exact: true });
+      await variable.getByLabel('Name', { exact: true }).fill(name);
+      await variable.getByLabel('From step').selectOption({ index: from });
+      await pickVariableCase(variable, 'Repeated source');
+      await variable.getByLabel('Value from').selectOption(part);
+      await variable.getByLabel('Read from').selectOption('xmlElement');
+      await variable.getByLabel('XML element').fill(path);
+      await variable.getByLabel('To step').selectOption({ index: to });
+      await variable.getByLabel('Destination test case').selectOption('destination');
+    }
+  }
+  await axe(page, 'step-specific workflow mappings');
+  await saveNextAs(page, 'Scoped repetitions.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'Scoped repetitions.json'))!;
+  expect(saved.variables.filter((v) => v.name === 'homeId').map((v) => [v.stepId, v.toStepId])).toEqual([
+    [saved.steps[0].id, saved.steps[1].id], [saved.steps[2].id, saved.steps[3].id],
+  ]);
+  await queueOpen(page, 'Scoped repetitions.json', saved);
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await expect(page.getByRole('group', { name: 'Variable 4', exact: true }).getByLabel('To step')).toHaveValue(saved.steps[3].id);
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  await page.getByRole('list', { name: 'Workflows to run' }).getByRole('button', { name: /preview of workflow 1$/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Workflow preview' });
+  await expect(preview).toContainText('from step 3 to step 4, Repeated destination');
+  await expect(preview.getByRole('row').nth(2)).toContainText('no variables');
+  await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await selectQa(page.getByLabel('Environment of workflow 1'));
+  await page.getByLabel('Name of this run (optional)').fill('Scoped run');
+  await page.getByRole('button', { name: '▶ Run 1 workflow(s)' }).click();
+  await expect(page.getByRole('dialog')).toContainText('2 test case(s) are set to “Run time” without test data');
+  await page.getByRole('dialog').getByRole('button', { name: 'Run now', exact: true }).click();
+  const ask = page.getByRole('dialog', { name: 'Enter data for this test case' });
+  for (const [step, homeId, username] of [[1, '1001', 'first-user'], [3, '1002', 'second-user']] as const) {
+    await expect(ask).toContainText(`Step ${step}`);
+    await ask.getByLabel('Value for homeId').fill(homeId);
+    await ask.getByLabel('Value for username').fill(username);
+    await ask.getByRole('button', { name: 'Send request' }).click();
+  }
+  const schedule = page.getByRole('listitem', { name: 'Schedule Scoped run' });
+  await expect(schedule.locator('.sch-head')).toContainText('Completed', { timeout: 30_000 });
+  const run = await latestRun(request);
+  expect(run.summary.passed).toBe(4);
+  expect(JSON.parse(run.results[1].request!.body)).toMatchObject({ homeId: '1001', username: 'first-user', responseCode: '0' });
+  expect(JSON.parse(run.results[3].request!.body)).toMatchObject({ homeId: '1002', username: 'second-user', responseCode: '404' });
+
+  // Both sources run before either destination: values must still come from the selected occurrence.
+  const reordered: Workflow = { ...saved, steps: [saved.steps[0], saved.steps[2], saved.steps[1], saved.steps[3]] };
+  reordered.testData = {
+    kind: 'sts-test-data', schemaVersion: 1, target: { type: 'workflow', id: saved.id, name: saved.name }, variables: {},
+    cases: [1, 2].map((step) => ({ step, caseId: 'source', case: 'Repeated source', fields: {}, values: { homeId: step === 1 ? '1001' : '1002', username: step === 1 ? 'first-user' : 'second-user' } })),
+  };
+  const execute = async (workflow: Workflow) => {
+    const response = await request.post('/api/workflows/run', { headers: MUTATE, data: { workflow } });
+    expect(response.status()).toBe(202);
+    const { id } = await response.json() as { id: string };
+    await expect.poll(async () => ((await (await request.get(`/api/runs/${id}`)).json()) as Run).status).toBe('completed');
+    return (await (await request.get(`/api/runs/${id}`)).json()) as Run;
+  };
+  const reorderedRun = await execute(reordered);
+  expect(reorderedRun.summary.passed).toBe(4);
+  expect(JSON.parse(reorderedRun.results[2].request!.body)).toMatchObject({ homeId: '1001', responseCode: '0' });
+  expect(JSON.parse(reorderedRun.results[3].request!.body)).toMatchObject({ homeId: '1002', responseCode: '404' });
+  const skipped = structuredClone(reordered);
+  skipped.steps[1].options.source = { data: 'prompt', skip: true };
+  const skippedRun = await execute(skipped);
+  expect(skippedRun.results[2].outcome).toBe('passed');
+  expect(skippedRun.results[3].outcome).toBe('blocked');
+  expect(skippedRun.results[3].request).toBeUndefined();
+  expect(skippedRun.results[3].reason).toContain('is skipped');
+
+  await page.getByRole('button', { name: 'Edit workflows' }).click();
+  await page.getByRole('button', { name: 'Remove step 4', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove step', exact: true }).click();
+  await expect(page.getByRole('group', { name: /^Variable \d$/ })).toHaveCount(3);
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard changes', exact: true }).click();
+});
+
 test('workflows: steps can be reordered, re-pointed to another service or file and removed together with their variables; variables can be removed', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const soapFile: TestCaseFile = { schemaVersion: 1, name: 'SOAP flow', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids) };
@@ -2322,9 +2425,19 @@ test('users: an administrator acts on behalf of a user and switches back', async
   await expect(page.getByRole('note').filter({ hasText: 'Acting as tester' })).toBeVisible();
   await go(page, 'projects');
   await expect(page.locator('.project-item')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Back to my data' }).click();
+  // The switch-back control stays in the top bar on every page and returns to Administration.
+  const back = page.getByRole('banner').getByRole('button', { name: /^⇦ Switch back to / });
+  await expect(back).toBeVisible();
+  await back.click();
   await expect(page.getByText('Acting as tester')).toHaveCount(0);
+  await expect(page.locator('main h1')).toHaveText('Administration');
+  await go(page, 'projects');
   await expect(page.locator('.project-item').first()).toBeVisible();
+  // The banner button does the same.
+  await go(page, 'admin');
+  await page.getByRole('button', { name: 'Act as tester' }).click();
+  await page.getByRole('button', { name: /^Back to my data/ }).click();
+  await expect(page.getByText('Acting as tester')).toHaveCount(0);
 });
 
 test('codebase directory: the SOAP and REST class naming is saved per user', async ({ page, request }) => {

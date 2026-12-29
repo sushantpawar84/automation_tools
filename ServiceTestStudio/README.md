@@ -57,10 +57,24 @@ runs any npm command against the Nexus registry instead (override the URL with `
 | **Reports** | Overall graphical dashboard (donut + per-service bars, data-table alternative), pass rate = passed ÷ executed (N/A when nothing executed), filterable drill-down to masked requests/responses and assertion results, run history, HTML and JSON export. |
 | **Environments** | **Default environment:** **★ Set as default** marks one environment as the default; it is pre-selected on *Run tests* and *Run workflow*, where **★ Make default** changes it too (saved for the user right away). **Codebase directory** (the linked directory is shown in a locked field; **Delink codebase directory** asks for confirmation, then clears and enables the field so a new directory can be linked; it is checked for `.java` files in the background with a progress bar, counts, elapsed time, estimated time left and a Cancel button, then saved for the current user), the **service class naming** (SOAP and REST class prefix/suffix used by *Generate from code*; **Save class naming** applies changes), endpoint per service and variables. Use `env:NAME` for secrets — the value is read from the server's environment variable `NAME`, never shown in the UI and masked in reports. |
 | **My account** | Shows the signed-in user and role; change the password (signs out the user's other sessions); sign out. |
-| **Administration** *(administrators only)* | **Users:** add users with a temporary password, edit user name, display name and role, reset a password (temporary again, signs the user out), delete users (with all their data). The last administrator cannot be demoted or deleted, and administrators cannot delete themselves. **All projects:** every user's projects with owner, services and operations; rename, delete, or **Open** them as their owner. **Act as** switches the whole studio to a user's data (a banner shows whose data you are working on; **Back to my data** returns). |
+| **Administration** *(administrators only)* | **Users:** add users with a temporary password, edit user name, display name and role, reset a password (temporary again, signs the user out), delete users (with all their data). The last administrator cannot be demoted or deleted, and administrators cannot delete themselves. **All projects:** every user's projects with owner, services and operations; rename, delete, or **Open** them as their owner. **Act as** switches the whole studio to a user's data (a banner and the top bar show whose data you are working on; **⇦ Switch back to *admin*** in the top bar, always visible, or **Back to my data** in the banner returns to your own data and the Administration page). |
 
 Variables can be used in bodies, headers and REST paths as `${name}` (SoapUI-style `${#Project#name}` also works).
 
+
+### Step-specific workflow variables
+
+In **Variables passed between steps**, select **From step** (number and service), its **Test case**, and
+**To step** plus **Destination test case**. The mapping identifies that occurrence of the case, not just its service
+or test-case id. For example, map `homeId` and `username` from step 1's request to step 2, and separately map
+`homeId` from step 3's request and `SessionId` from its response to step 4, even when steps 1 and 3 use the same case.
+The destination request must contain the corresponding `${name}` placeholder.
+
+Repeated names are allowed for different destinations; two mappings to the same destination/name are rejected.
+Targets must run after their sources. Reordering preserves the selected step identities (invalid ordering is reported);
+removing or replacing either step removes its mappings. A missing source value blocks the destination instead of
+reusing another step's value. **All later cases** retains the original run-wide behavior and is the default for older
+files. Do not mix it with a targeted mapping of the same name.
 
 ## Test data files
 
@@ -76,6 +90,11 @@ reported as blocked with the reason. Open **Data layout** in the *Test data* pan
 writes a file with one empty value per variable (samples: [docs/testCase_sample.json](docs/testCase_sample.json),
 [docs/workflow_sample.json](docs/workflow_sample.json)). Test-data values apply to that case only and take precedence
 over the environment; variables filled by the test data are **not asked for** when the run starts.
+
+For step-specific mappings, these exclusions apply only to the destination occurrence. Other occurrences, including
+the source request, can still take that name from test data or a run-time prompt. If the same test case is used in
+several steps, its data list includes the variables needed by any occurrence; mapped destinations ignore those
+test-data values and use their selected source instead.
 
 **What a workflow's data file contains** (checked by **✓ Verify data file…** and **⬆ Upload test data…**, every problem
 named with its test-case id):

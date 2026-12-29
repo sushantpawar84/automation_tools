@@ -145,6 +145,9 @@ export function TestDataPanel({ target, data, onChange, templateName, help, idPr
           {layoutOpen && target.passed.length > 0 && (
             <p className="muted">Passed from another test case (its request or response), so never given in test data or asked for at run time: {target.passed.map((n) => <code key={n}>{`\${${n}} `}</code>)}</p>
           )}
+          {layoutOpen && target.entries.some((e) => e.passed?.some((n) => !target.passed.includes(n))) && (
+            <p className="muted">Step-specific mappings fill only their destination test case. Other occurrences still need their own values; test data is applied only where the value is not mapped.</p>
+          )}
           {layout.conflicts.length > 0 && <div className="callout warn" role="alert"><ul>{layout.conflicts.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
         </details>
       )}

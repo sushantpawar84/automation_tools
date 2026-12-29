@@ -13,7 +13,7 @@ export interface TestDataTarget {
    * The cases the data may address; `step` is the workflow step number (absent for test-case files). `data` is how a
    * workflow case gets its values: `prompt` (Run time: from the test data), `random` (never in test data) or `skip`.
    */
-  entries: Array<{ step?: number; tc: TestCase; data?: CaseDataNeed }>;
+  entries: Array<{ step?: number; tc: TestCase; data?: CaseDataNeed; passed?: string[] }>;
   /** Run-time variable names the cases use. */
   variables: string[];
   /** Variables passed from the request or response of a case of the target; they are never part of test data. */
@@ -101,9 +101,9 @@ export function dataCases(target: TestDataTarget): { cases: DataCase[]; conflict
   const byId = new Map<string, DataCase>();
   const conflicts: string[] = [];
   const unnumbered: string[] = [];
-  const supplied = new Set(target.passed);
   const modes = new Map<string, Array<CaseDataNeed | undefined>>();
-  for (const { step, tc, data } of target.entries) {
+  for (const { step, tc, data, passed } of target.entries) {
+    const supplied = new Set(passed ?? target.passed);
     if (!tc.testCaseId) {
       unnumbered.push(caseLabel(step, tc.name));
       continue;
@@ -116,7 +116,11 @@ export function dataCases(target: TestDataTarget): { cases: DataCase[]; conflict
     }
     if (known.tc.id !== tc.id || known.tc.body !== tc.body) {
       conflicts.push(`${tc.testCaseId} is used by two different test cases (${caseLabel(known.steps[0], known.tc.name)} and ${caseLabel(step, tc.name)}), so its data cannot be mapped. Load the step again so the case gets its own id.`);
-    } else if (step) known.steps.push(step);
+    } else {
+      if (step) known.steps.push(step);
+      const needed = new Set([...known.variables.map((v) => v.name), ...caseVariables(tc, supplied).map((v) => v.name)]);
+      known.variables = caseVariables(tc).filter((v) => needed.has(v.name));
+    }
   }
   const cases = [...byId.values()].map((c) => ({ ...c, need: dataNeed(target.type, modes.get(c.testCaseId) ?? [], c.variables.length) }));
   return { cases, conflicts, unnumbered };
@@ -262,7 +266,11 @@ export function readTestData(input: unknown, target: TestDataTarget, fileName?: 
     }
     errors.push(...problems);
     report.push({ ...row, status: problems.length ? 'error' : 'ok', problems });
-    if (!problems.length) for (const step of c.steps.length ? c.steps : [undefined]) mapped.push({ ...(step ? { step } : {}), caseId: c.tc.id, testCaseId: c.testCaseId, case: c.tc.name, fields: {}, values: vars });
+    if (!problems.length) for (const step of c.steps.length ? c.steps : [undefined]) {
+      const entry = target.entries.find((e) => e.step === step && e.tc.id === c.tc.id)!;
+      const supplied = new Set(entry.passed ?? target.passed);
+      mapped.push({ ...(step ? { step } : {}), caseId: c.tc.id, testCaseId: c.testCaseId, case: c.tc.name, fields: {}, values: Object.fromEntries(Object.entries(vars).filter(([name]) => !supplied.has(name))) });
+    }
   }
   const missing = report.filter((r) => r.status === 'noData' && r.expected > 0);
   if (missing.length) warnings.push(`No data for ${missing.map((r) => r.testCaseId).join(', ')}: ${missing.length > 1 ? 'their variables come' : 'its variables come'} from the environment or are asked for when the run starts.`);
@@ -401,7 +409,7 @@ export function validateTestData(input: unknown, target: TestDataTarget, fileNam
         for (const [n, v] of Object.entries(c.values ?? {})) {
           const value = text(v);
           if (!names.includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: variable \${${n}} is not used by this test case.${names.length ? ` Variables: ${names.map((x) => `\${${x}}`).join(', ')}.` : ''}`);
-          else if (target.passed.includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: \${${n}} is passed from the request or response of another test case, so it cannot be given in test data.`);
+          else if ((entry.passed ?? target.passed).includes(n)) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: \${${n}} is passed from the request or response of another test case, so it cannot be given in test data.`);
           else if (value === undefined) errors.push(`${entry.tc.testCaseId ?? caseLabel(step, entry.tc.name)}: the value of \${${n}} must be text, a number or true/false.`);
           else values[n] = value;
         }
@@ -429,15 +437,20 @@ export function workflowTarget(w: Pick<Workflow, 'name' | 'steps' | 'variables'>
   const withExtracts: TestCase[] = [];
   w.steps.forEach((s, i) => {
     for (const tc of s.cases.filter((c) => s.caseIds.includes(c.id))) {
-      const extra = w.variables.filter((v) => v.stepId === s.id && v.caseId === tc.id).map((v) => ({ name: v.name, source: v.source, path: v.path, from: v.from ?? 'response' }));
+      const extra = w.variables.filter((v) => v.stepId === s.id && v.caseId === tc.id).map((v) => ({
+        name: v.name, source: v.source, path: v.path, from: v.from ?? 'response',
+        ...(v.toStepId ? { targetCaseId: `w${w.steps.findIndex((step) => step.id === v.toStepId) + 1}-${v.toCaseId}` } : {}),
+      }));
       const opt = s.options?.[tc.id];
       const withExtract = { ...tc, enabled: tc.enabled && !opt?.skip, extract: [...tc.extract, ...extra] };
       entries.push({ step: i + 1, tc: withExtract, data: opt?.skip || !tc.enabled ? 'skip' : opt?.data === 'random' ? 'random' : 'prompt' });
-      withExtracts.push(withExtract);
+      withExtracts.push({ ...withExtract, id: `w${i + 1}-${tc.id}` });
     }
   });
   const enabled = withExtracts.filter((c) => c.enabled);
-  return { type: 'workflow', name: w.name, ...(w.id ? { id: w.id } : {}), entries, variables: promptVariables(enabled).map((v) => v.name), passed: [...passedVariableNames(enabled)] };
+  for (const entry of entries) entry.passed = [...passedVariableNames(withExtracts, `w${entry.step}-${entry.tc.id}`)];
+  const variables = [...new Set(entries.filter((e) => e.tc.enabled).flatMap((e) => caseVariables(e.tc, new Set(e.passed)).map((v) => v.name)))];
+  return { type: 'workflow', name: w.name, ...(w.id ? { id: w.id } : {}), entries, variables, passed: [...passedVariableNames(enabled)] };
 }
 
 /** Enabled cases of a test-case file and the run-time variables they need. */

@@ -47,7 +47,6 @@ export function WorkflowPreviewDialog({ workflow, testData, runId, onClose }: Pr
     return () => window.clearTimeout(timer);
   }, [runId]);
 
-  const passed = plan ? passedVariableNames(plan.cases) : new Set<string>();
   return (
     <dialog ref={ref} className="dialog xwide" aria-labelledby="wfp-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="case-dialog-title">
@@ -62,7 +61,10 @@ export function WorkflowPreviewDialog({ workflow, testData, runId, onClose }: Pr
           {plan.errors.length > 0 && <div className="callout warn" role="alert"><strong>The workflow cannot run</strong><ul>{plan.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
           {plan.warnings.length > 0 && <div className="callout info"><strong>Please note</strong><ul>{plan.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
           {workflow.variables.length > 0 && (
-            <p className="muted">Passed between steps: {workflow.variables.map((v) => <span key={v.id}><code>{`\${${v.name}}`}</code> (from step {workflow.steps.findIndex((s) => s.id === v.stepId) + 1}) </span>)}</p>
+            <p className="muted">Passed between steps: {workflow.variables.map((v) => {
+              const target = workflow.steps.find((s) => s.id === v.toStepId);
+              return <span key={v.id}><code>{`\${${v.name}}`}</code> (from step {workflow.steps.findIndex((s) => s.id === v.stepId) + 1}{target ? ` to step ${workflow.steps.indexOf(target) + 1}, ${target.cases.find((c) => c.id === v.toCaseId)?.name}` : ' to all later cases'}) </span>;
+            })}</p>
           )}
           {run && <p>Run <strong>{run.status}</strong>: {run.summary.passed} passed, {run.summary.failed} failed, {run.summary.error} errors, {run.summary.blocked} blocked, {run.summary.skipped} skipped. <button type="button" className="link-btn" onClick={() => { onClose(); navigate('reports', run.id); }}>Open the report</button></p>}
           <ScrollRegion label="Workflow cases">
@@ -74,7 +76,7 @@ export function WorkflowPreviewDialog({ workflow, testData, runId, onClose }: Pr
                   const opt = plan.options[i];
                   const problems = c.enabled ? validateCase(c) : [];
                   const values = Object.keys(opt?.variables ?? {}).length + Object.keys(opt?.fields ?? {}).length;
-                  const own = caseVariables(c, passed).length;
+                  const own = caseVariables(c, passedVariableNames(plan.cases, c.id)).length;
                   const live = run?.results[i];
                   const dataNote = opt?.data === 'random' ? 'random values' : values ? `${values} test-data value(s)` : own ? 'asked in a pop-up' : 'no variables';
                   return (

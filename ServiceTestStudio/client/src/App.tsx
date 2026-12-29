@@ -47,7 +47,10 @@ export function App() {
   const locked = codebaseMissing && !OPEN_WITHOUT_CODEBASE.includes(current.page);
 
   // Each user's Studio Library is kept separately for the session, so switching back loses nothing.
-  const stopActing = () => actAs(undefined);
+  const stopActing = async () => {
+    await actAs(undefined);
+    navigate('admin');
+  };
 
   // Track in-app navigation so Back never leaves the application.
   useEffect(() => {
@@ -87,6 +90,12 @@ export function App() {
           </button>
         )}
         <div className="user-area">
+          {actingAs && (
+            <span className="acting-pill" role="status">
+              <span>Acting as <strong>{actingAs.displayName}</strong></span>
+              <button type="button" className="btn small primary" onClick={() => void stopActing()}>⇦ Switch back to {user.displayName}</button>
+            </span>
+          )}
           <a href="#/account" className="user-chip" title="My account">
             <span aria-hidden="true">☺</span> {user.displayName}
             <span className={`badge ${isAdmin ? 't-info' : 't-neutral'}`}>{isAdmin ? 'Admin' : 'User'}</span>
@@ -126,7 +135,7 @@ export function App() {
             <span>
               <strong>Acting as {actingAs.displayName}</strong> ({actingAs.username}). Everything you see or change here (code settings, environments, projects, test cases, workflows and runs) belongs to this user.
             </span>
-            <button type="button" className="btn small primary" onClick={() => void stopActing()}>Back to my data</button>
+            <button type="button" className="btn small primary" onClick={() => void stopActing()}>Back to my data ({user.displayName})</button>
           </div>
         )}
         <Notices />

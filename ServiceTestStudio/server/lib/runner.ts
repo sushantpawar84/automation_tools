@@ -183,7 +183,7 @@ export function evaluate(a: Assertion, res: { status: number; body: string; dura
  * Reads the case's extractions that come `from` the request or the response into `vars`; returns the problems.
  * `requestVars` are the values the case's `${variables}` had in its request (for the `variable` source).
  */
-function extract(tc: TestCase, msg: { body: string; headers: Record<string, string> }, vars: Map<string, string>, from: 'request' | 'response', requestVars?: ReadonlyMap<string, string>): string[] {
+function extract(tc: TestCase, msg: { body: string; headers: Record<string, string> }, vars: Map<string, string>, scoped: Map<string, Map<string, string>>, from: 'request' | 'response', requestVars?: ReadonlyMap<string, string>): string[] {
   const problems: string[] = [];
   const headers = Object.fromEntries(Object.entries(msg.headers).map(([k, v]) => [k.toLowerCase(), v]));
   for (const x of tc.extract.filter((e) => (e.from ?? 'response') === from)) {
@@ -200,7 +200,11 @@ function extract(tc: TestCase, msg: { body: string; headers: Record<string, stri
       }
     }
     if (value === undefined) problems.push(`Could not extract "${x.name}" from the ${from} (${x.source} "${x.path}").`);
-    else vars.set(x.name, value);
+    else if (x.targetCaseId) {
+      const values = scoped.get(x.targetCaseId) ?? new Map<string, string>();
+      values.set(x.name, value);
+      scoped.set(x.targetCaseId, values);
+    } else vars.set(x.name, value);
   }
   return problems;
 }
@@ -337,8 +341,7 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
   const started = Date.now();
   const env = resolveEnvironment(req.environment, req.runtimeVariables);
   const vars = new Map(env.vars);
-  // Values the run takes from responses: never filled with random data or asked for.
-  const passed = passedVariableNames(req.cases);
+  const scoped = new Map<string, Map<string, string>>();
   const cycles = findCycles(req.cases);
   const order = new Map(req.cases.map((c, i) => [c.id, i]));
   const serviceById = new Map(req.services.map((s) => [s.id, s]));
@@ -410,6 +413,11 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     // Values for this case only (test data, random data, data entered at run time); values extracted from responses
     // still go into the run-wide `vars`. Variables passed from a response are never replaced.
     const caseVars = new Map(vars);
+    const passed = passedVariableNames(req.cases, tc.id);
+    const targeted = req.cases.flatMap((c) => c.extract.filter((x) => x.targetCaseId === tc.id).map((x) => x.name));
+    // A missing targeted extraction must not fall back to another step's value or the environment.
+    for (const name of targeted) caseVars.delete(name);
+    for (const [name, value] of scoped.get(tc.id) ?? []) caseVars.set(name, value);
     const own = caseVariables(tc, passed);
     let unattendedNote = '';
     const keepSecret = (k: string, v: string) => {
@@ -417,13 +425,14 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     };
     if (opt?.data === 'random') {
       // Credentials and sessions keep their test-data or environment value; everything else gets a random value.
-      for (const [k, v] of Object.entries(opt.variables ?? {})) if (SENSITIVE_VARIABLE.test(k)) {
+      for (const [k, v] of Object.entries(opt.variables ?? {})) if (!passed.has(k) && SENSITIVE_VARIABLE.test(k)) {
         caseVars.set(k, v);
         keepSecret(k, v);
       }
       for (const v of own) if (!v.sensitive) caseVars.set(v.name, randomVariableValue(v.name, v.type === 'number'));
     } else {
       for (const [k, v] of Object.entries(opt?.variables ?? {})) {
+        if (passed.has(k)) continue;
         caseVars.set(k, v);
         keepSecret(k, v);
       }
@@ -465,15 +474,16 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     const body = substitute(prepared, caseVars, missing);
     if (missing.size) {
       const why = (n: string) => {
-        const src = req.cases.findIndex((c) => c.enabled && c.extract.some((x) => x.name === n));
+        const src = req.cases.findIndex((c) => c.extract.some((x) => x.name === n && (targeted.includes(n) ? x.targetCaseId === tc.id : c.enabled && !x.targetCaseId)));
         if (src >= 0) {
           const from = `“${req.cases[src].name}”`;
-          if (src >= i) return `${n} (passed from the response of ${from}, which ${src === i ? 'is this case itself — its response comes after the request' : 'runs after this case'})`;
-          return `${n} (passed from the response of ${from}, which did not provide it: ${run.results[src].outcome === 'passed' ? 'not found in the response' : `it ${run.results[src].outcome === 'failed' ? 'failed' : `is ${run.results[src].outcome}`}`})`;
+          const part = req.cases[src].extract.find((x) => x.name === n && (!x.targetCaseId || x.targetCaseId === tc.id))?.from ?? 'response';
+          if (src >= i) return `${n} (passed from the ${part} of ${from}, which ${src === i ? `is this case itself — its ${part} is read after its variables are filled in` : 'runs after this case'})`;
+          return `${n} (passed from the ${part} of ${from}, which did not provide it: ${run.results[src].outcome === 'passed' ? `not found in the ${part}` : `it ${run.results[src].outcome === 'failed' ? 'failed' : `is ${run.results[src].outcome}`}`}; check the source case and extraction path)`;
         }
         return env.unavailable.has(n) ? `${n} (${env.unavailable.get(n)})` : n;
       };
-      const passedOnly = [...missing].every((n) => req.cases.some((c) => c.enabled && c.extract.some((x) => x.name === n)));
+      const passedOnly = [...missing].every((n) => passed.has(n));
       finish('blocked', `Unresolved variable(s): ${[...missing].map(why).join(', ')}.${unattendedNote || (passedOnly ? '' : ' Provide a value in the test data, at run time or in the environment.')}`);
       continue;
     }
@@ -495,11 +505,11 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
     result.request = { method, url: maskText(url, env.secrets), headers: maskHeaders(headers, env.secrets), body: maskText(body, env.secrets) };
     result.outcome = 'notRun';
     // Values taken from the request are known before it is sent, so later cases get them even if the call fails.
-    const requestProblems = extract(tc, { body, headers }, vars, 'request', caseVars);
+    const requestProblems = extract(tc, { body, headers }, vars, scoped, 'request', caseVars);
     const keepExtractedSecrets = () => {
       // Values extracted under sensitive names (tokens, sessions, …) are masked in later requests too.
       for (const x of tc.extract) {
-        const v = vars.get(x.name);
+        const v = (x.targetCaseId ? scoped.get(x.targetCaseId) : vars)?.get(x.name);
         if (v && SENSITIVE_VARIABLE.test(x.name) && !env.secrets.includes(v)) env.secrets.push(v);
       }
     };
@@ -512,7 +522,7 @@ async function execute(run: Run, req: RunRequest, signal: AbortSignal): Promise<
       result.finishedAt = new Date().toISOString();
       result.response = { status: res.status, headers: maskHeaders(res.headers, env.secrets), body: maskText(res.body, env.secrets), truncated: res.truncated };
       result.assertions = tc.assertions.map((a) => evaluate(a, { status: res.status, body: res.body, durationMs })).map((a) => ({ ...a, message: maskText(a.message, env.secrets) }));
-      const extractionProblems = [...requestProblems, ...extract(tc, res, vars, 'response')];
+      const extractionProblems = [...requestProblems, ...extract(tc, res, vars, scoped, 'response')];
       keepExtractedSecrets();
       const failedAssertions = result.assertions.filter((a) => !a.passed);
       if (failedAssertions.length) finish('failed', `${failedAssertions.length} of ${result.assertions.length} assertion(s) failed.`);

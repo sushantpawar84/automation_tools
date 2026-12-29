@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Require destination write credentials
+      - name: Prepare destination write credentials
         env:
           BUILDS_KEY: ${{ secrets.ORQESTRA_BUILDS_SSH_KEY }}
         shell: bash
@@ -73,6 +73,18 @@ jobs:
             echo "::error::Set ORQESTRA_BUILDS_SSH_KEY in automation_tools Actions secrets and add its public key as a write-enabled deploy key on builds_tutorials. The built ZIPs remain in this run's artifacts."
             exit 1
           fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          key=~/.ssh/builds_key
+          # Pasted secrets often lose the final newline or gain CRLF, which OpenSSH rejects ("error in libcrypto").
+          printf '%s\n' "$BUILDS_KEY" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' > "$key"
+          chmod 600 "$key"
+          if ! ssh-keygen -y -P '' -f "$key" > ~/.ssh/builds_key.pub 2>/dev/null; then
+            echo "::error::ORQESTRA_BUILDS_SSH_KEY is not a valid passphrase-less private key. Paste the whole private key file (not the .pub), including the BEGIN and END lines."
+            exit 1
+          fi
+          echo "Deploy key fingerprint (must match the deploy key on builds_tutorials): $(ssh-keygen -lf ~/.ssh/builds_key.pub)"
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
+          echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           pattern: ORQESTRA_${{ env.RELEASE_VERSION }}_*
@@ -95,12 +107,12 @@ jobs:
           done
           test "$(find . -type f | wc -l)" -eq 4
       - name: Check out the destination repository
-        uses: actions/checkout@v4
-        with:
-          repository: sushantpawar84/builds_tutorials
-          ref: main
-          ssh-key: ${{ secrets.ORQESTRA_BUILDS_SSH_KEY }}
-          path: published
+        shell: bash
+        run: |
+          if ! git clone --branch main --depth 1 git@github.com:sushantpawar84/builds_tutorials.git published; then
+            echo "::error::The key was read, but GitHub refused it. Add the fingerprint printed above as a deploy key (with Allow write access) on sushantpawar84/builds_tutorials."
+            exit 1
+          fi
       - name: Commit only this version's dist files and push
         working-directory: published
         shell: bash

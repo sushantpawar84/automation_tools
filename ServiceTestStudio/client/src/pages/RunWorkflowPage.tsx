@@ -185,8 +185,7 @@ export function RunWorkflowPage() {
           return notify('error', `Workflow ${i + 1} (${r.workflow.id} “${r.workflow.name}”) cannot run: ${(e as Error).message}`);
         }
         if (plan.errors.length) return notify('error', `Workflow ${i + 1} (${r.workflow.id} “${r.workflow.name}”) cannot run: ${plan.errors.join(' ')}`);
-        const passed = passedVariableNames(plan.cases);
-        const n = plan.cases.filter((c, j) => c.enabled && !plan.options[j].skip && plan.options[j].data !== 'random' && !Object.keys(plan.options[j].variables ?? {}).length && caseVariables(c, passed).length).length;
+        const n = plan.cases.filter((c, j) => c.enabled && !plan.options[j].skip && plan.options[j].data !== 'random' && !Object.keys(plan.options[j].variables ?? {}).length && caseVariables(c, passedVariableNames(plan.cases, c.id)).length).length;
         if (r.start === 'at') unattended += n;
         else asks += n;
       }

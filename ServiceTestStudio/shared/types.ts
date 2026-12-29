@@ -100,6 +100,8 @@ export interface Extraction {
   path: string;
   /** Read from the response (default) or from the request the case sends (after its ${variables} are filled in). */
   from?: 'response' | 'request';
+  /** Planned workflow destination; absent for run-wide extractions. */
+  targetCaseId?: string;
 }
 
 export interface Evidence {
@@ -418,12 +420,15 @@ export interface WorkflowStep {
   options: Record<string, WorkflowCaseOptions>;
 }
 
-/** Takes a value from the request or response of a case in one step and makes it available as ${name} to every later case. */
+/** Takes a value from a step's request or response for a specific destination, or every later case in older files. */
 export interface WorkflowVariable {
   id: string;
   name: string;
   stepId: string;
   caseId: string;
+  /** Both omitted means the legacy run-wide mapping. Step ids remain stable when steps move. */
+  toStepId?: string;
+  toCaseId?: string;
   /** Read from the response (default, also for older workflow files) or from the request the case sends. */
   from?: 'response' | 'request';
   source: Extraction['source'];

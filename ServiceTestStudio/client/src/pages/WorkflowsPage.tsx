@@ -149,9 +149,9 @@ export function WorkflowsPage() {
     update({ steps });
   };
   const removeStep = async (step: WorkflowStep, n: number) => {
-    const used = draft!.variables.filter((v) => v.stepId === step.id);
-    if (!(await confirm(`Remove step ${n}?`, used.length ? `The variable(s) ${used.map((v) => v.name).join(', ')} taken from this step are removed as well.` : 'The step is removed from the workflow when you save.', 'Remove step', true))) return;
-    edit((w) => ({ ...w, steps: w.steps.filter((s) => s.id !== step.id), variables: w.variables.filter((v) => v.stepId !== step.id) }));
+    const used = draft!.variables.filter((v) => v.stepId === step.id || v.toStepId === step.id);
+    if (!(await confirm(`Remove step ${n}?`, used.length ? `The variable(s) ${used.map((v) => v.name).join(', ')} mapped from or to this step are removed as well.` : 'The step is removed from the workflow when you save.', 'Remove step', true))) return;
+    edit((w) => ({ ...w, steps: w.steps.filter((s) => s.id !== step.id), variables: w.variables.filter((v) => v.stepId !== step.id && v.toStepId !== step.id) }));
   };
 
   /** Loads a test-case file from the user's computer into a step; its cases are stored in the workflow. */
@@ -173,7 +173,7 @@ export function WorkflowsPage() {
         ...w,
         // Pre-select every enabled case; the user can untick any of them.
         steps: w.steps.map((s) => (s.id === step.id ? { ...s, serviceId, testCaseFile: displayName(picked.name), cases: r.cases, caseIds: r.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
-        variables: w.variables.filter((v) => v.stepId !== step.id),
+        variables: w.variables.filter((v) => v.stepId !== step.id && v.toStepId !== step.id),
       }));
       notify(r.issues.length ? 'warning' : 'info', `Step ${n}: loaded ${r.cases.length} test case(s) from “${picked.name}”.${r.issues.length ? ` ${r.issues.join(' ')}` : ''}`);
     } catch (e) {
@@ -189,7 +189,7 @@ export function WorkflowsPage() {
     edit((w) => ({
       ...w,
       steps: w.steps.map((s) => (s.id === step.id ? { ...s, serviceId: item.serviceId, testCaseFile: item.name, cases: item.cases, caseIds: item.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
-      variables: w.variables.filter((v) => v.stepId !== step.id),
+      variables: w.variables.filter((v) => v.stepId !== step.id && v.toStepId !== step.id),
     }));
     notify('info', `Step ${n}: using ${item.cases.length} test case(s) from “${item.name}” in the Studio Library.`);
   };
@@ -330,7 +330,7 @@ export function WorkflowsPage() {
                 <div className="grid-2 tight">
                   <div className="field">
                     <label htmlFor={`wf-svc-${s.id}`}>Service</label>
-                    <select id={`wf-svc-${s.id}`} value={s.serviceId} onChange={(e) => edit((w) => ({ ...w, steps: w.steps.map((x) => (x.id === s.id ? { ...x, serviceId: e.target.value, testCaseFile: '', cases: [], caseIds: [], options: {} } : x)), variables: w.variables.filter((v) => v.stepId !== s.id) }))}>
+                    <select id={`wf-svc-${s.id}`} value={s.serviceId} onChange={(e) => edit((w) => ({ ...w, steps: w.steps.map((x) => (x.id === s.id ? { ...x, serviceId: e.target.value, testCaseFile: '', cases: [], caseIds: [], options: {} } : x)), variables: w.variables.filter((v) => v.stepId !== s.id && v.toStepId !== s.id) }))}>
                       <option value="">— choose a service —</option>
                       {services.map((x) => <option key={x.id} value={x.id}>{serviceLabel(x)}</option>)}
                     </select>
@@ -410,11 +410,15 @@ export function WorkflowsPage() {
             <strong> request</strong> of step 1 (the value actually sent, after its own variables are filled in) to send the same account in step 2. With <strong>Read from: Variable</strong> (only with
             “Value from: Request”) you pick one of the case’s <code>{'${variables}'}</code> and get the value it had in that request. Values that test cases already extract themselves are
             passed on automatically too.
+            Choose <strong>To step</strong> and <strong>Destination test case</strong> to pass the value only to that occurrence.
+            The same name can have different sources for different destinations (for example, step 1 to step 2 and step 3 to step 4).
+            <strong> All later cases</strong> keeps the original workflow-wide behavior.
           </Help>
           {extractedByCases.length > 0 && <p className="muted">Already extracted by the selected test cases: <code>{extractedByCases.join(', ')}</code></p>}
           {draft.variables.map((v, vi) => {
             const step = draft.steps.find((s) => s.id === v.stepId);
             const stepCases = step ? step.cases.filter((c) => step.caseIds.includes(c.id)) : [];
+            const targetStep = draft.steps.find((s) => s.id === v.toStepId);
             return (
               <div key={v.id} className="wf-var" role="group" aria-label={`Variable ${vi + 1}`}>
                 <div className="field">
@@ -442,6 +446,23 @@ export function WorkflowsPage() {
                     {stepCases.map((c) => <option key={c.id} value={c.id}>{c.testCaseId ? `${c.testCaseId} · ` : ''}{c.name}</option>)}
                   </select>
                 </div>
+                <div className="field">
+                  <label htmlFor={`wfv-to-step-${v.id}`}>To step</label>
+                  <select id={`wfv-to-step-${v.id}`} value={v.toStepId ?? ''} onChange={(e) => {
+                    const target = draft.steps.find((s) => s.id === e.target.value);
+                    updateVar(v.id, { toStepId: target?.id, toCaseId: target ? target.caseIds[0] ?? '' : undefined });
+                  }}>
+                    <option value="">All later cases</option>
+                    {draft.steps.map((s, i) => <option key={s.id} value={s.id}>{stepLabel(s, i)}</option>)}
+                  </select>
+                </div>
+                {v.toStepId && <div className="field">
+                  <label htmlFor={`wfv-to-case-${v.id}`}>Destination test case</label>
+                  <select id={`wfv-to-case-${v.id}`} value={v.toCaseId ?? ''} onChange={(e) => updateVar(v.id, { toCaseId: e.target.value })}>
+                    <option value="">— test case —</option>
+                    {targetStep?.cases.filter((c) => targetStep.caseIds.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.testCaseId ? `${c.testCaseId} · ` : ''}{c.name}</option>)}
+                  </select>
+                </div>}
                 <div className="field">
                   <label htmlFor={`wfv-src-${v.id}`}>Read from</label>
                   <select id={`wfv-src-${v.id}`} value={v.source} onChange={(e) => void changeVarSource(v, e.target.value as Extraction['source'])}>
