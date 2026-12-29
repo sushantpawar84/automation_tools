@@ -64,11 +64,12 @@ function Stop-Studio {
 switch ($Action) {
   'install' {
     Stop-Studio
-    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\\System32\\cmd.exe" -Argument "/d /c \`"\`"$Root\\Start-STS-Server.bat\`" --service\`"" -WorkingDirectory $Root
+    # Not $action: PowerShell names are case-insensitive, and $Action is the validated parameter.
+    $taskAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\\System32\\cmd.exe" -Argument "/d /c \`"\`"$Root\\Start-STS-Server.bat\`" --service\`"" -WorkingDirectory $Root
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Runs the Service Test Studio web server at system start.' -Force | Out-Null
+    Register-ScheduledTask -TaskName $name -Action $taskAction -Trigger $trigger -Settings $settings -Principal $principal -Description 'Runs the Service Test Studio web server at system start.' -Force | Out-Null
     Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName $name -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port | Out-Null
     Start-ScheduledTask -TaskName $name
@@ -96,12 +97,16 @@ const elevated = (script) => crlf([
   'net session >nul 2>&1',
   'if errorlevel 1 (',
   '  echo Right-click this file and choose "Run as administrator".',
-  '  pause',
+  '  if not defined STS_NO_PAUSE pause',
   '  exit /b 1',
   ')',
   'call "%~dp0STS-Server-Settings.cmd"',
   ...script,
-  'pause',
+  'set "STS_EXIT=%errorlevel%"',
+  'if not "%STS_EXIT%"=="0" echo Failed (exit code %STS_EXIT%). See the message above.',
+  // STS_NO_PAUSE lets scripts and tests run these files unattended.
+  'if not defined STS_NO_PAUSE pause',
+  'exit /b %STS_EXIT%',
 ]);
 
 /** Server package: the bundled Node.js server is the web server; no IIS, Node.js or npm is needed on the machine. */

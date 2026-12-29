@@ -5,8 +5,9 @@
 // installed, checked and removed as well.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { access, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -140,16 +141,30 @@ test(`${kind} package runs from its launcher with the bundled runtime only`, { t
 /** Installs the auto-start task (administrator rights), checks that it serves on the default port, then removes it. */
 async function testService(app) {
   const cmd = process.env.ComSpec ?? path.join(system32, 'cmd.exe');
-  const run = (bat) => execFileSync(cmd, ['/d', '/c', bat], { cwd: app, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }).toString();
+  const run = (bat) => {
+    const r = spawnSync(cmd, ['/d', '/c', bat], { cwd: app, env: { ...cleanEnv(), STS_NO_PAUSE: '1' }, encoding: 'utf8', timeout: 120_000 });
+    const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    assert.equal(r.status, 0, `${bat} failed (exit code ${r.status}):\n${text}${r.error ? `\n${r.error.message}` : ''}`);
+    return text;
+  };
+  let failure;
   try {
     const installed = run('Install-STS-Service.bat');
     assert.match(installed, /Installed and started 'Service Test Studio' on port 4173/, installed);
-    const info = await waitHealthy('http://127.0.0.1:4173', () => true, () => 'see logs\\sts-server.log');
+    const log = path.join(app, 'logs', 'sts-server.log');
+    const info = await waitHealthy('http://127.0.0.1:4173', () => true, () => { try { return readFileSync(log, 'utf8'); } catch { return '(no logs\\sts-server.log yet)'; } });
     assert.equal(info.version, expectedVersion);
-    assert.match(await readFile(path.join(app, 'logs', 'sts-server.log'), 'utf8'), /Service Test Studio running/);
-  } finally {
+    assert.match(await readFile(log, 'utf8'), /Service Test Studio running/);
+  } catch (error) {
+    failure = error;
+  }
+  // Always remove the task, but report the first problem.
+  try {
     const removed = run('Uninstall-STS-Service.bat');
     assert.match(removed, /Removed 'Service Test Studio'/, removed);
+    await assert.rejects(fetch('http://127.0.0.1:4173/api/health', { signal: AbortSignal.timeout(2000) }));
+  } catch (error) {
+    failure ??= error;
   }
-  await assert.rejects(fetch('http://127.0.0.1:4173/api/health', { signal: AbortSignal.timeout(2000) }));
+  if (failure) throw failure;
 }
