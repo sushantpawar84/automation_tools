@@ -5,6 +5,7 @@ import { App } from './src/App.tsx';
 import { SessionGate } from './src/session.tsx';
 import { AppStateProvider, LIBRARY_PREFIX } from './src/state.tsx';
 import './src/styles.css';
+import './src/themes.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

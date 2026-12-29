@@ -18,6 +18,7 @@ import { envVariableAllowed, evaluate, fillPathParams, findCycles, jsonPath, mas
 import { parseSoapUiProject } from '../../server/lib/soapui.ts';
 import { parseXml, XmlSafetyError } from '../../server/lib/xml.ts';
 import { validateWorkflow } from '../../server/lib/workflow.ts';
+import { syncWorkflowLibrary } from '../../client/src/workflowLibrary.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = readFileSync(path.join(here, '..', 'fixtures', 'sample-soapui-project.xml'), 'utf8');
@@ -84,6 +85,68 @@ describe('Step-specific workflow mappings', () => {
       tc({ id: 'target', body: '${homeId}' }),
       tc({ id: 'other', body: '${homeId}' }),
     ]).map((v) => [v.name, v.usedBy.length]), [['homeId', 2]]);
+  });
+});
+
+describe('Live Studio Library workflow cases', () => {
+  const original = tc({ testCaseId: 'TC007', body: '${account}', headers: { Source: 'before' } });
+  const workflow = (): Workflow => ({
+    id: 'WF001', name: 'Linked cases', description: '',
+    steps: ['first', 'second'].map((id) => ({
+      id, serviceId: 's', libraryId: 'library-a', testCaseFile: 'Cases', cases: [original],
+      caseIds: ['a'], options: { a: { data: 'random', skip: id === 'second' } },
+    })),
+    variables: [{ id: 'v', name: 'account', stepId: 'first', caseId: 'a', toStepId: 'second', toCaseId: 'a', from: 'request', source: 'variable', path: 'account' }],
+  });
+
+  it('refreshes every linked occurrence while preserving workflow ids, selections, options and mappings', () => {
+    const before = workflow();
+    const snapshot = JSON.stringify(before);
+    const source = {
+      id: 'library-a', name: 'Cases', serviceId: 's',
+      cases: [{ ...original, testCaseId: 'TC001', name: 'Edited', body: '{"id":"${account}"}', headers: { Source: 'after' },
+        assertions: [{ id: 'a', type: 'statusCode' as const, expected: '201' }] }, tc({ id: 'new', testCaseId: 'TC009' })],
+    };
+    const { workflow: after, warnings } = syncWorkflowLibrary(before, [source]);
+    assert.deepEqual(warnings, []);
+    for (const [i, step] of after.steps.entries()) {
+      assert.equal(step.cases[0].name, 'Edited');
+      assert.equal(step.cases[0].body, '{"id":"${account}"}');
+      assert.deepEqual(step.cases[0].headers, { Source: 'after' });
+      assert.equal(step.cases[0].assertions[0].expected, '201');
+      assert.equal(step.cases[0].testCaseId, 'TC007');
+      assert.equal(step.cases.length, 2);
+      assert.equal(step.caseIds, before.steps[i].caseIds);
+      assert.equal(step.options, before.steps[i].options);
+    }
+    assert.equal(after.variables, before.variables);
+    assert.equal(JSON.stringify(before), snapshot);
+    assert.equal(syncWorkflowLibrary(after, [source]).workflow, after);
+    const saved = validateWorkflow(after);
+    assert.deepEqual(saved.steps.map((s) => s.libraryId), ['library-a', 'library-a']);
+    assert.equal(syncWorkflowLibrary(saved, [source]).workflow, saved);
+  });
+
+  it('keeps deleted source cases and mappings with an actionable warning, and leaves unavailable sources usable offline', () => {
+    const before = workflow();
+    const empty = { id: 'library-a', name: 'Cases', serviceId: 's', cases: [] };
+    const result = syncWorkflowLibrary(before, [empty]);
+    assert.equal(result.workflow, before);
+    assert.equal(result.warnings.length, 2);
+    assert.match(result.warnings[0], /Step 1.*no longer exist.*copies and mappings were kept.*Restore/);
+    assert.equal(syncWorkflowLibrary(before, []).workflow, before);
+    assert.equal(syncWorkflowLibrary(before, [{ ...empty, serviceId: 'another-service' }]).workflow, before);
+  });
+
+  it('adopts only an unambiguous legacy source and never redirects an explicit link to another set', () => {
+    const explicit = workflow();
+    const legacy = { ...explicit, steps: explicit.steps.map(({ libraryId: _libraryId, ...step }) => step) };
+    const item = { id: 'library-a', name: 'Cases', serviceId: 's', cases: [{ ...original, name: 'Updated' }] };
+    assert.equal(syncWorkflowLibrary(legacy, [item]).workflow.steps[0].cases[0].name, 'Updated');
+    assert.equal(syncWorkflowLibrary(legacy, [item]).workflow.steps[0].libraryId, item.id);
+    assert.equal(syncWorkflowLibrary(legacy, [item, { ...item, id: 'library-b' }]).workflow, legacy);
+    assert.equal(syncWorkflowLibrary(legacy, [{ ...item, name: 'Different set' }]).workflow, legacy);
+    assert.equal(syncWorkflowLibrary(explicit, [{ ...item, id: 'library-b' }]).workflow, explicit);
   });
 });
 

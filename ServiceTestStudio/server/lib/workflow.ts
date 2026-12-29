@@ -60,7 +60,8 @@ export function validateWorkflow(input: unknown): Workflow {
       const data: CaseDataMode = o?.data === 'random' ? 'random' : 'prompt';
       if (data !== 'prompt' || o?.skip === true) options[id] = { data, skip: o?.skip === true };
     }
-    return { id: stepId, serviceId, testCaseFile: str(s.testCaseFile, 200).trim() || `Step ${n} test cases`, cases, caseIds, options };
+    const libraryId = str(s.libraryId, 200).trim();
+    return { id: stepId, serviceId, ...(libraryId ? { libraryId } : {}), testCaseFile: str(s.testCaseFile, 200).trim() || `Step ${n} test cases`, cases, caseIds, options };
   });
   const destinations = new Map<string, Array<string | undefined>>();
   const variables = (Array.isArray(w.variables) ? w.variables : []).map((v, i) => {

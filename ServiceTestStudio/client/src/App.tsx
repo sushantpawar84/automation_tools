@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CodebaseSetup } from './components/CodebaseSetup.tsx';
 import { Dialog, Notices } from './components/ui.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
+import { ThemePicker } from './components/ThemePicker.tsx';
 import { useSession } from './session.tsx';
 import { OPEN_WITHOUT_CODEBASE, useApp, type Page } from './state.tsx';
 import { useConfirmedSignOut } from './workingSet.ts';
@@ -101,6 +102,7 @@ export function App() {
             <span className={`badge ${isAdmin ? 't-info' : 't-neutral'}`}>{isAdmin ? 'Admin' : 'User'}</span>
           </a>
           <button type="button" className="btn small secondary" onClick={() => void doSignOut()}>Sign out</button>
+          <ThemePicker />
         </div>
       </header>
       <nav id="primary-nav" className={`sidenav ${menuOpen ? 'open' : ''}`} aria-label="Main">

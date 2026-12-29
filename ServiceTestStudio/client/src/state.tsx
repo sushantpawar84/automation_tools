@@ -5,6 +5,7 @@ import { numberTestCases, numberWorkflowSteps, WORKFLOW_ID } from '../../shared/
 import { api, newId } from './api.ts';
 import type { FileHandle } from './fileSave.ts';
 import { createIdAllocator } from './ids.ts';
+import { syncWorkflowLibrary } from './workflowLibrary.ts';
 
 export type Page = 'home' | 'projects' | 'services' | 'testcases' | 'generate' | 'run' | 'workflows' | 'runworkflow' | 'reports' | 'environments' | 'account' | 'admin';
 
@@ -228,7 +229,7 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
       setOpenWorkflowRaw((prev) => {
         const next = typeof w === 'function' ? w(prev) : w;
         if (!next) return next;
-        const wf = next.workflow;
+        const wf = syncWorkflowLibrary(next.workflow, libraryRef.current.items).workflow;
         const taken = [...usedCaseIds(libraryRef.current), ...wf.steps.flatMap((s) => s.cases.map((c) => c.testCaseId ?? ''))];
         const steps = numberWorkflowSteps(wf.steps, () => {
           const id = allocate('TC', taken);
@@ -236,15 +237,18 @@ export function AppStateProvider({ libraryKey, children }: { libraryKey: string;
           return id;
         });
         const id = WORKFLOW_ID.test(wf.id) ? wf.id : allocate('WF', [prev?.workflow.id]);
-        if (steps === wf.steps && id === wf.id) return next;
+        if (steps === wf.steps && id === wf.id && wf === next.workflow) return next;
         const fixed = { ...wf, id, steps };
         // A workflow that was just opened or created stays "saved": the ids are written with the next save.
-        return { ...next, workflow: fixed, saved: next.saved === JSON.stringify(wf) ? JSON.stringify(fixed) : next.saved };
+        return { ...next, workflow: fixed, saved: wf === next.workflow && next.saved === JSON.stringify(wf) ? JSON.stringify(fixed) : next.saved };
       }),
     [allocate, usedCaseIds],
   );
 
   useEffect(() => storeLibrary(libraryKey, library), [libraryKey, library]);
+  useEffect(() => {
+    setOpenWorkflow((current) => current);
+  }, [library.items, setOpenWorkflow]);
   const working = useMemo<WorkingSet>(
     () => (library.current ? library.sets[library.current] ?? { serviceId: library.current, cases: [], dirty: false } : { cases: [], dirty: false }),
     [library],

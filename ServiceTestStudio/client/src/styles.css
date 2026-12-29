@@ -802,8 +802,21 @@ legend small { text-transform: none; letter-spacing: 0; color: var(--muted); fon
 .callout.ok { border-color: var(--neon-green, #39ff9f); box-shadow: 0 0 16px rgb(57 255 159 / 12%); }
 .callout.ok strong { color: var(--neon-green, #39ff9f); }
 .tc-id { font-family: ui-monospace, Consolas, monospace; font-size: 0.8em; padding: 1px 6px; border-radius: 6px; background: #1a1a44; color: var(--neon-cyan); border: 1px solid #34347a; }
-.wf-var { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) auto; gap: 8px; align-items: end; margin-bottom: 10px; padding: 10px; border: 1px dashed #3a3a7a; border-radius: 12px; }
+.wf-var { display: flex; flex-wrap: nowrap; gap: 8px; align-items: end; min-width: max-content; margin-bottom: 10px; padding: 10px; border: 1px dashed #3a3a7a; border-radius: 12px; }
 .wf-var .field { margin: 0; }
+.wf-var .field { flex: 1 0 150px; width: 150px; }
+.wf-var label { min-height: 2.5em; }
+.wf-var > button { flex: none; margin-bottom: 6px; }
+.dialog.step-variables-dialog { width: min(1500px, calc(100vw - 24px)); }
+.wf-step-head { flex-wrap: wrap; }
+.theme-picker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.theme-picker select { width: 240px; max-width: 100%; }
+.topbar, .user-area { flex-wrap: wrap; }
+@media (max-width: 520px) {
+  .user-area { width: 100%; }
+  .theme-picker { width: 100%; }
+  .theme-picker select { flex: 1; width: auto; }
+}
 progress { appearance: none; width: 100%; height: 16px; border: 1px solid #3c3c80; border-radius: 999px; overflow: hidden; background: #0b0b24; }
 progress::-webkit-progress-bar { background: #0b0b24; border-radius: 999px; }
 progress::-webkit-progress-value { background: linear-gradient(90deg, var(--neon-magenta), var(--neon-violet), var(--neon-cyan), var(--neon-green)); border-radius: 999px; box-shadow: 0 0 12px rgb(34 228 255 / 60%); }

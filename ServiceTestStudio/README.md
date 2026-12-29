@@ -64,6 +64,13 @@ Variables can be used in bodies, headers and REST paths as `${name}` (SoapUI-sty
 
 ### Step-specific workflow variables
 
+Click **Configure variables** on the destination step to open its variable pop-up. **Variable name**, the first
+field, is populated from the `${variables}` in that step's selected test cases. Add one or more mappings, choose
+any earlier **From step**, its test case and the request/response value to read. The destination step is fixed;
+choose the destination test case when the name appears in several cases. Each mapping stays on one horizontal
+line with its delete button last; narrower screens scroll inside the mapping area. **Apply variables** updates
+the workflow draft; **Cancel** (or Escape) leaves it unchanged. Save the workflow file to persist the mappings.
+
 In **Variables passed between steps**, select **From step** (number and service), its **Test case**, and
 **To step** plus **Destination test case**. The mapping identifies that occurrence of the case, not just its service
 or test-case id. For example, map `homeId` and `username` from step 1's request to step 2, and separately map
@@ -75,6 +82,39 @@ Targets must run after their sources. Reordering preserves the selected step ide
 removing or replacing either step removes its mappings. A missing source value blocks the destination instead of
 reusing another step's value. **All later cases** retains the original run-wide behavior and is the default for older
 files. Do not mix it with a targeted mapping of the same name.
+
+### Live Studio Library test cases in workflows
+
+Steps chosen from the **Studio Library** stay linked to that saved set. After editing a case on **Test cases**,
+click **Save in Studio Library** (or **Save** for a file already linked to the library). The open workflow and
+pending **Run workflow** list refresh automatically, including repeated uses of the set. Unsaved test-case edits
+do not propagate. Step selections, request-data/skip options, readable test-case ids, attached test data and
+variable mappings are preserved; new cases appear unselected. If an edit invalidates a mapping or attached test
+data, normal save/run validation explains what to fix rather than deleting that configuration.
+
+Deleted library cases keep their embedded workflow copies and mappings, with a warning. Restore the cases in
+the library or explicitly deselect/replace the workflow cases. Missing library sets leave workflows usable with
+their embedded copies. Older workflows without a link are linked only when a single library set matches the
+service, set name and all case identities.
+
+Refreshed workflows are **unsaved changes** until you save the workflow file. Saved workflow entries remain file
+snapshots and refresh against the library when opened or added to the run list; files on disk and schedules already
+submitted to the server are never changed automatically. Discarding workflow edits still uses the latest saved
+library cases while their link is available.
+
+### Application themes
+
+The **Theme** dropdown follows **Sign out** on the right of the header (wrapping below on small screens):
+
+- **Neon Console**: the original dark neon theme.
+- **Soothing Breeze**: calm blue and teal.
+- **Retro Dotmatrix Printer Style**: monospaced ink on striped continuous-feed paper.
+- **Vibrant Eco (Tamed)**: restrained forest greens and warm natural accents.
+- **Light Flash Theme**: bright white, crisp blue and yellow accents, without flashing animation.
+- **Beach Feel**: warm sand, seafoam surfaces and ocean-blue accents.
+
+The choice is stored in this browser and restored when the signed-in application loads. Removed themes reset to
+**Neon Console** with a notice. Theme changes do not affect workflows, test data or user accounts.
 
 ## Test data files
 

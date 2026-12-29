@@ -29,6 +29,46 @@ test('release: reports the package version and serves the built UI @sanity', asy
   await expect(page.locator('main h1')).toBeVisible();
 });
 
+test('themes: header choices apply across pages and survive reload without horizontal overflow @sanity', async ({ page }) => {
+  await go(page, 'home');
+  const picker = page.getByRole('combobox', { name: 'Theme', exact: true });
+  await expect(picker.locator('option')).toHaveText([
+    'Neon Console', 'Soothing Breeze', 'Retro Dotmatrix Printer Style', 'Vibrant Eco (Tamed)', 'Light Flash Theme', 'Beach Feel',
+  ]);
+  const signOut = await page.getByRole('button', { name: 'Sign out', exact: true }).boundingBox();
+  const themeBox = await picker.boundingBox();
+  expect(themeBox!.x).toBeGreaterThanOrEqual(signOut!.x + signOut!.width);
+  expect(Math.abs(themeBox!.y - signOut!.y)).toBeLessThan(20);
+  const backgrounds = new Set<string>();
+  const themes = ['soothing-breeze', 'retro-dotmatrix', 'vibrant-eco-tamed', 'light-flash', 'beach-feel'];
+  for (const theme of themes) {
+    await picker.selectOption(theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    backgrounds.add(await page.locator('body').evaluate((el) => getComputedStyle(el).background));
+    await axe(page, `home theme ${theme}`);
+    await page.getByRole('link', { name: /My account Password/ }).click();
+    await expect(picker).toHaveValue(theme);
+    await page.reload();
+    await expect(picker).toHaveValue(theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await axe(page, `account theme ${theme}`);
+    await go(page, 'home');
+  }
+  expect(backgrounds.size).toBe(themes.length);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(picker).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await axe(page, 'compact beach feel theme header');
+  for (const removed of ['brazil-disco', 'metallic-chic', 'pastel-meadow-sky', 'vibrant-fashion']) {
+    await page.evaluate((theme) => localStorage.setItem('sts.theme', theme), removed);
+    await page.reload();
+    await expect(picker).toHaveValue('neon-console');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'neon-console');
+    await expect(page.getByRole('status')).toContainText('saved theme is no longer available');
+    expect(await page.evaluate(() => localStorage.getItem('sts.theme'))).toBe('neon-console');
+  }
+});
+
 /** Files "saved on disk" by earlier tests (each test starts with a fresh browser page). */
 const disk: Record<string, unknown> = {};
 
@@ -1135,6 +1175,96 @@ async function newWorkflow(page: Page, name: string, steps: Array<[string, strin
   }
 }
 
+test('workflows: saved Studio edits refresh linked steps and pending runs without losing mappings @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { serviceId: ids.soap.id, description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const file: TestCaseFile = {
+    schemaVersion: 1, name: 'Live cases', serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [
+      { ...base, id: 'source', name: 'Live source', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>1001</acc:AccountId>'), assertions: [{ id: 'a', type: 'soapFaultAbsent' }] },
+      { ...base, id: 'target', name: 'Live target', operationId: ids.op(ids.soap, 'GetBalance'), body: soapEnv('GetBalance', '<acc:AccountId>${savedAccount}</acc:AccountId>'), assertions: [{ id: 'a', type: 'soapFaultAbsent' }] },
+    ],
+  };
+  await go(page, 'testcases');
+  await queueOpen(page, 'Live cases.json', file);
+  await page.getByRole('button', { name: '📂 Open file…' }).click();
+  await go(page, 'workflows');
+  await page.getByRole('button', { name: '+ New workflow' }).click();
+  await page.getByLabel('Workflow name').fill('Live workflow');
+  for (const number of [1, 2]) {
+    await page.getByRole('button', { name: '+ Add step' }).click();
+    const step = page.getByRole('listitem', { name: `Step ${number}`, exact: true });
+    await step.getByLabel('Or use test cases from the Studio Library').selectOption({ label: 'Live cases — AccountBinding (2 case(s))' });
+    await step.getByLabel(`Step ${number}: include ${number === 1 ? 'Live target' : 'Live source'}`).uncheck();
+  }
+  await page.getByLabel('Step 2: request data for Live target').selectOption('random');
+  await page.getByRole('button', { name: '+ Add variable', exact: true }).click();
+  const mapping = page.getByRole('group', { name: 'Variable 1', exact: true });
+  await mapping.getByLabel('Name', { exact: true }).fill('savedAccount');
+  await mapping.getByLabel('Value from').selectOption('request');
+  await mapping.getByLabel('Read from').selectOption('xmlElement');
+  await mapping.getByLabel('XML element').fill('AccountId');
+  await mapping.getByLabel('To step').selectOption({ index: 2 });
+  await saveNextAs(page, 'Live workflow.json');
+  await page.getByRole('button', { name: 'Save workflow', exact: true }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const before = (await savedFile<Workflow>(page, 'Live workflow.json'))!;
+  expect(before.steps.every((s) => !!s.libraryId)).toBeTruthy();
+  await page.getByRole('button', { name: '▶ Run…', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Workflows to run' }).getByRole('listitem')).toHaveCount(1);
+
+  // Merely editing does not publish to the library or to workflows.
+  await go(page, 'testcases');
+  await page.locator('.case-name').filter({ hasText: 'Live source' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit test case', exact: true });
+  await editor.getByLabel('Name', { exact: true }).fill('Updated live source');
+  await editor.getByLabel('Request body').fill(soapEnv('GetBalance', '<acc:AccountId>1002</acc:AccountId>'));
+  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  await go(page, 'workflows');
+  await expect(page.getByLabel('Step 1: include Live source', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Step 1: include Updated live source', { exact: true })).toHaveCount(0);
+  await go(page, 'testcases');
+  await page.getByRole('button', { name: '💾 Save in Studio Library', exact: true }).click();
+  await go(page, 'workflows');
+  await expect(page.getByLabel('Step 1: include Updated live source', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Step 2: include Updated live source', { exact: true })).not.toBeChecked();
+  await expect(page.getByLabel('Step 2: request data for Live target')).toHaveValue('random');
+  await expect(mapping.getByLabel('Name', { exact: true })).toHaveValue('savedAccount');
+  await expect(page.locator('.file-status')).toContainText('Unsaved changes');
+  // Choosing the same set again must no longer clear variables or selections.
+  await page.getByRole('listitem', { name: 'Step 1', exact: true }).getByLabel('Or use test cases from the Studio Library').selectOption({ label: 'Live cases — AccountBinding (2 case(s))' });
+  await expect(mapping.getByLabel('XML element')).toHaveValue('AccountId');
+  await page.getByRole('button', { name: 'Save workflow', exact: true }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const after = (await savedFile<Workflow>(page, 'Live workflow.json'))!;
+  expect(after.variables).toEqual(before.variables);
+  expect(after.steps.map((s) => [s.id, s.caseIds, s.options, s.cases.map((c) => c.testCaseId)]))
+    .toEqual(before.steps.map((s) => [s.id, s.caseIds, s.options, s.cases.map((c) => c.testCaseId)]));
+  expect(after.steps.every((s) => s.cases[0].body.includes('1002'))).toBeTruthy();
+  await axe(page, 'live library workflow mappings preserved');
+
+  // Use the existing queue entry, not the editor's Run button, to prove it refreshed too.
+  await go(page, 'runworkflow');
+  const schedule = await runListNow(page, 'Live library run', false);
+  await expect(schedule.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
+  const run = await latestRun(request);
+  expect(run.results.every((r) => r.request?.body.includes('<acc:AccountId>1002</acc:AccountId>'))).toBeTruthy();
+
+  await go(page, 'testcases');
+  await page.getByRole('button', { name: 'Delete Updated live source', exact: true }).click();
+  await confirmDialog(page, 'Delete');
+  await page.getByRole('button', { name: '💾 Save in Studio Library', exact: true }).click();
+  await go(page, 'workflows');
+  await expect(page.getByRole('alert').filter({ hasText: 'copies and mappings were kept' })).toBeVisible();
+  await expect(page.getByLabel('Step 1: include Updated live source', { exact: true })).toBeChecked();
+  await expect(mapping.getByLabel('Name', { exact: true })).toHaveValue('savedAccount');
+  await page.reload();
+  await expect(page.locator('main h1')).toBeVisible();
+  await page.getByRole('button', { name: 'Open workflow Live workflow', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'copies and mappings were kept' })).toBeVisible();
+  await expect(mapping.getByLabel('Name', { exact: true })).toHaveValue('savedAccount');
+});
+
 test('workflows: chains a SOAP login and a REST call, passing the session token between services; saved to and reopened from a file @sanity', async ({ page, request }) => {
   const ids = await sampleProject(request);
   const soapFile: TestCaseFile = { schemaVersion: 1, name: 'SOAP flow', serviceId: ids.soap.id, serviceName: ids.soap.name, cases: soapCases(ids) };
@@ -2193,6 +2323,98 @@ test('workflows: "Read from: Variable" passes the value a ${variable} had in a r
   await expect(sched.getByRole('row').nth(1)).toContainText('2 passed, 0 failed');
   const run = await latestRun(request);
   expect(run.results[1].request?.body).toContain('<acc:AccountId>1001</acc:AccountId>');
+});
+
+test('workflows: configure destination variables in a horizontal pop-up from multiple earlier steps, save and run @sanity', async ({ page, request }) => {
+  const ids = await sampleProject(request);
+  const base = { description: '', headers: {}, extract: [], tags: [], enabled: true, status: 'ready' as const, dependsOn: [] as string[] };
+  const source = (id: string, account: string): TestCaseFile => ({
+    schemaVersion: 1, name: id, serviceId: ids.soap.id, serviceName: ids.soap.name,
+    cases: [{ ...base, id, name: id, serviceId: ids.soap.id, operationId: ids.op(ids.soap, 'GetBalance'),
+      body: soapEnv('GetBalance', `<acc:AccountId>${account}</acc:AccountId>`), assertions: [{ id: 'a', type: 'soapFaultAbsent' }] }],
+  });
+  const destination: TestCaseFile = {
+    schemaVersion: 1, name: 'Popup destination', serviceId: ids.rest.id, serviceName: ids.rest.name,
+    cases: [{ ...base, id: 'destination', name: 'Mapped transfer', serviceId: ids.rest.id, operationId: ids.op(ids.rest, 'transfer (POST)'),
+      method: 'POST', path: '/api/transfers', body: '{"amount":1,"homeId":"${homeId}","responseCode":"${responseCode}"}',
+      assertions: [{ id: 'a', type: 'statusCode', expected: '201' }] }],
+  };
+  await newWorkflow(page, 'Step popup flow', [
+    [SOAP_SERVICE, 'First source', source('First source', '1001')],
+    [SOAP_SERVICE, 'Second source', source('Second source', '1002')],
+    [REST_SERVICE, destination.name, destination],
+  ]);
+  await page.getByRole('button', { name: 'Configure variables for step 1', exact: true }).click();
+  const first = page.getByRole('dialog', { name: 'Configure variables for step 1', exact: true });
+  await expect(first).toContainText('No earlier step has selected test cases');
+  await expect(first.getByRole('button', { name: '+ Add variable' })).toBeDisabled();
+  await first.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  const open = page.getByRole('button', { name: 'Configure variables for step 3', exact: true });
+  await open.click();
+  const popup = page.getByRole('dialog', { name: 'Configure variables for step 3', exact: true });
+  await popup.getByRole('button', { name: '+ Add variable' }).click();
+  const home = popup.getByRole('group', { name: 'Variable 1', exact: true });
+  await expect(home.getByRole('combobox').first()).toHaveAccessibleName('Variable name');
+  await expect(home.getByLabel('Variable name')).toHaveValue('homeId');
+  await expect(home.getByLabel('Variable name').locator('option')).toHaveText(['— variable —', 'homeId', 'responseCode']);
+  await expect(home.getByLabel('From step').locator('option')).toHaveCount(3);
+  await expect(home.getByLabel('From step').locator('option')).not.toContainText(['Step 3']);
+  await expect(home.getByLabel('To step', { exact: true })).toHaveCount(0);
+  await popup.getByRole('button', { name: 'Apply variables' }).click();
+  await expect(popup.getByRole('alert')).toContainText('enter a path');
+  await home.getByLabel('Value from').selectOption('request');
+  await home.getByLabel('XML element').fill('AccountId');
+  await popup.getByRole('button', { name: '+ Add variable' }).click();
+  const response = popup.getByRole('group', { name: 'Variable 2', exact: true });
+  await expect(response.getByLabel('Variable name')).toHaveValue('responseCode');
+  await response.getByLabel('From step').selectOption({ index: 2 });
+  await response.getByLabel('XML element').fill('StatusCode');
+  await expect(popup.getByRole('button', { name: '+ Add variable' })).toBeDisabled();
+  await response.getByLabel('Variable name').selectOption('homeId');
+  await popup.getByRole('button', { name: 'Apply variables' }).click();
+  await expect(popup.getByRole('alert')).toContainText('already mapped');
+  await response.getByLabel('Variable name').selectOption('responseCode');
+  const boxes = await home.locator('input, select, button').evaluateAll((elements) => elements.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  }));
+  expect(Math.max(...boxes.map((r) => r.top)) - Math.min(...boxes.map((r) => r.top))).toBeLessThanOrEqual(12);
+  expect(boxes.at(-1)!.left).toBeGreaterThanOrEqual(boxes.at(-2)!.right);
+  await axe(page, 'step variables popup');
+  await popup.getByRole('button', { name: 'Apply variables' }).click();
+  await expect(popup).toBeHidden();
+  await expect(open).toContainText('(2)');
+  await open.click();
+  await popup.getByRole('button', { name: 'Remove variable homeId', exact: true }).click();
+  await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await open.click();
+  await expect(popup.getByRole('group', { name: /^Variable \d/ })).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  const region = popup.getByRole('region', { name: 'Step variable mappings' });
+  expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBeTruthy();
+  await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await saveNextAs(page, 'Step popup flow.json');
+  await page.getByRole('button', { name: 'Save workflow' }).click();
+  await expect(page.locator('.file-status')).toContainText('Saved');
+  const saved = (await savedFile<Workflow>(page, 'Step popup flow.json'))!;
+  expect(saved.variables).toEqual([
+    expect.objectContaining({ name: 'homeId', stepId: saved.steps[0].id, from: 'request', path: 'AccountId', toStepId: saved.steps[2].id, toCaseId: 'destination' }),
+    expect.objectContaining({ name: 'responseCode', stepId: saved.steps[1].id, from: 'response', path: 'StatusCode', toStepId: saved.steps[2].id, toCaseId: 'destination' }),
+  ]);
+  await queueOpen(page, 'Step popup flow.json', saved);
+  await page.getByRole('button', { name: '📂 Open workflow file…' }).click();
+  await open.click();
+  await expect(home.getByLabel('Variable name')).toHaveValue('homeId');
+  await expect(response.getByLabel('XML element')).toHaveValue('StatusCode');
+  await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: '▶ Run…' }).click();
+  const schedule = await runListNow(page, 'Step popup run', false);
+  await expect(schedule.getByRole('row').nth(1)).toContainText('3 passed, 0 failed');
+  const run = await latestRun(request);
+  expect(JSON.parse(run.results[2].request!.body)).toMatchObject({ homeId: '1001', responseCode: '404' });
 });
 
 test('workflows: repeated source and destination cases have independent step-specific request and response mappings @sanity', async ({ page, request }) => {

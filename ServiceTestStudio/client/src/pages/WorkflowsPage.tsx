@@ -1,15 +1,16 @@
 /* Copyright (c) 2026 Sushant Singh Pawar, Senior Manager Development. Licensed under the Apache License, Version 2.0. See LICENSE. */
 import { useMemo, useState } from 'react';
-import { placeholderNames, workflowTarget } from '../../../shared/testData.ts';
-import type { CaseDataMode, Extraction, TestCase, TestCaseFile, Workflow, WorkflowCaseOptions, WorkflowStep, WorkflowVariable } from '../../../shared/types.ts';
+import { workflowTarget } from '../../../shared/testData.ts';
+import type { CaseDataMode, TestCase, TestCaseFile, Workflow, WorkflowCaseOptions, WorkflowStep, WorkflowVariable } from '../../../shared/types.ts';
 import { api, newId } from '../api.ts';
 import { TestDataPanel } from '../components/TestDataPanel.tsx';
-import { Badge, Card, Empty, Help, Spinner } from '../components/ui.tsx';
+import { Badge, Card, Empty, Help, ScrollRegion, Spinner } from '../components/ui.tsx';
+import { StepVariablesDialog } from '../components/StepVariablesDialog.tsx';
+import { WorkflowVariableRow } from '../components/WorkflowVariableRow.tsx';
 import { canPickLocation, displayName, openFromLocation, parseJsonFile, saveToLocation, writeToHandle } from '../fileSave.ts';
 import { serviceLabel, useApp, workflowDirty, type OpenWorkflow } from '../state.tsx';
+import { syncWorkflowLibrary } from '../workflowLibrary.ts';
 
-const SOURCE_LABELS: Record<Extraction['source'], string> = { jsonPath: 'JSON path', xmlElement: 'XML element', header: 'Response header', variable: 'Variable' };
-const SOURCE_HINTS: Record<Extraction['source'], string> = { jsonPath: 'e.g. data.accountId or items[0].id', xmlElement: 'element name, e.g. SessionToken', header: 'e.g. Location', variable: '' };
 /** The two ways a workflow case gets the values of its ${variables}. */
 const DATA_MODES: Array<[CaseDataMode, string]> = [['prompt', 'Run time'], ['random', 'Random data']];
 const NO_OPTIONS: WorkflowCaseOptions = { data: 'prompt', skip: false };
@@ -61,9 +62,12 @@ export function WorkflowsPage() {
   const openFile = useOpenWorkflowFile();
   const openSaved = useOpenLibraryWorkflow();
   const [busy, setBusy] = useState(false);
+  const [variableStepId, setVariableStepId] = useState<string>();
   const draft = openWorkflow?.workflow;
+  const variableStep = draft?.steps.find((s) => s.id === variableStepId);
   const dirty = workflowDirty(openWorkflow);
   const target = useMemo(() => (draft ? workflowTarget(draft) : undefined), [draft]);
+  const libraryWarnings = useMemo(() => draft ? syncWorkflowLibrary(draft, library.items).warnings : [], [draft, library.items]);
 
   const edit = (fn: (w: Workflow) => Workflow) => setOpenWorkflow((o) => (o ? { ...o, workflow: fn(o.workflow) } : o));
   const update = (patch: Partial<Workflow>) => edit((w) => ({ ...w, ...patch }));
@@ -172,7 +176,7 @@ export function WorkflowsPage() {
       edit((w) => ({
         ...w,
         // Pre-select every enabled case; the user can untick any of them.
-        steps: w.steps.map((s) => (s.id === step.id ? { ...s, serviceId, testCaseFile: displayName(picked.name), cases: r.cases, caseIds: r.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
+        steps: w.steps.map((s) => (s.id === step.id ? { ...s, libraryId: undefined, serviceId, testCaseFile: displayName(picked.name), cases: r.cases, caseIds: r.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
         variables: w.variables.filter((v) => v.stepId !== step.id && v.toStepId !== step.id),
       }));
       notify(r.issues.length ? 'warning' : 'info', `Step ${n}: loaded ${r.cases.length} test case(s) from “${picked.name}”.${r.issues.length ? ` ${r.issues.join(' ')}` : ''}`);
@@ -185,10 +189,11 @@ export function WorkflowsPage() {
   const applyLibraryItem = (step: WorkflowStep, n: number, itemId: string) => {
     const item = library.items.find((i) => i.id === itemId);
     if (!item) return;
+    if (step.libraryId === item.id) return;
     if (item.cases.length === 0) return notify('error', `“${item.name}” in the Studio Library contains no test cases.`);
     edit((w) => ({
       ...w,
-      steps: w.steps.map((s) => (s.id === step.id ? { ...s, serviceId: item.serviceId, testCaseFile: item.name, cases: item.cases, caseIds: item.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
+      steps: w.steps.map((s) => (s.id === step.id ? { ...s, libraryId: item.id, serviceId: item.serviceId, testCaseFile: item.name, cases: item.cases, caseIds: item.cases.filter((c) => c.enabled).map((c) => c.id), options: {} } : s)),
       variables: w.variables.filter((v) => v.stepId !== step.id && v.toStepId !== step.id),
     }));
     notify('info', `Step ${n}: using ${item.cases.length} test case(s) from “${item.name}” in the Studio Library.`);
@@ -204,35 +209,6 @@ export function WorkflowsPage() {
   const addVariable = () => {
     const step = draft!.steps.find((s) => s.caseIds.length);
     update({ variables: [...draft!.variables, { id: newId(), name: `var${draft!.variables.length + 1}`, stepId: step?.id ?? '', caseId: step?.caseIds[0] ?? '', from: 'response', source: 'jsonPath', path: '' }] });
-  };
-
-  /** "Read from: Variable" reads a ${variable} of the request, so it only goes with "Value from: Request". */
-  const changeVarFrom = async (v: WorkflowVariable, from: 'request' | 'response') => {
-    if (from === 'response' && v.source === 'variable') {
-      const ok = await confirm(
-        'Variable can only be read from the request',
-        <>“Read from: <strong>Variable</strong>” takes the value a <code>{'${variable}'}</code> had in the <strong>request</strong> of the test case, so it cannot be used with “Value from: Response”. Switch to <strong>Response</strong> and clear <strong>Variable</strong> from “Read from”?</>,
-        'Switch to Response',
-      );
-      if (!ok) return;
-      const step = draft!.steps.find((s) => s.id === v.stepId);
-      const soap = services.find((x) => x.id === step?.serviceId)?.protocol === 'SOAP';
-      return updateVar(v.id, { from, source: soap ? 'xmlElement' : 'jsonPath', path: '' });
-    }
-    updateVar(v.id, { from });
-  };
-
-  const changeVarSource = async (v: WorkflowVariable, source: Extraction['source']) => {
-    if (source === 'variable' && (v.from ?? 'response') === 'response') {
-      const ok = await confirm(
-        'Variable is read from the request',
-        <>“Read from: <strong>Variable</strong>” takes the value a <code>{'${variable}'}</code> had in the <strong>request</strong> of the test case, but “Value from” is <strong>Response</strong>. Switch “Value from” to <strong>Request</strong> and read a variable?</>,
-        'Switch to Request',
-      );
-      if (!ok) return;
-      return updateVar(v.id, { source, from: 'request', path: '' });
-    }
-    updateVar(v.id, source === 'variable' || v.source === 'variable' ? { source, path: '' } : { source });
   };
 
   const stepLabel = (s: WorkflowStep, i: number) => `Step ${i + 1} · ${services.find((x) => x.id === s.serviceId)?.name ?? 'choose a service'}`;
@@ -310,6 +286,7 @@ export function WorkflowsPage() {
           </div>
 
           <h3>Steps (run top to bottom)</h3>
+          {libraryWarnings.length > 0 && <div className="callout warn" role="alert"><ul>{libraryWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
           <Help>
             Each step runs the selected test cases of a test-case file you load from your computer, in the file’s order; the cases are stored in the workflow. For every selected case choose how its request
             gets the values of its <code>{'${variables}'}</code>: <strong>Run time</strong> (the values from the test data when a file is given, otherwise the run pauses and asks you in a pop-up) or <strong>Random data</strong> (new random values on every run, shaped by the variable name; credentials keep their test-data or environment value). Values passed between steps are never replaced.
@@ -322,6 +299,9 @@ export function WorkflowsPage() {
                 <div className="wf-step-head">
                   <strong>{stepLabel(s, i)}</strong>
                   <span className="row-actions">
+                    <button type="button" className="btn small secondary" onClick={() => setVariableStepId(s.id)} aria-label={`Configure variables for step ${i + 1}`}>
+                      Configure variables ({draft.variables.filter((v) => v.toStepId === s.id).length})
+                    </button>
                     <button type="button" className="icon-btn" disabled={i === 0} onClick={() => moveStep(i, -1)} aria-label={`Move step ${i + 1} up`}>↑</button>
                     <button type="button" className="icon-btn" disabled={i === draft.steps.length - 1} onClick={() => moveStep(i, 1)} aria-label={`Move step ${i + 1} down`}>↓</button>
                     <button type="button" className="icon-btn danger" onClick={() => void removeStep(s, i + 1)} aria-label={`Remove step ${i + 1}`}>🗑</button>
@@ -330,7 +310,7 @@ export function WorkflowsPage() {
                 <div className="grid-2 tight">
                   <div className="field">
                     <label htmlFor={`wf-svc-${s.id}`}>Service</label>
-                    <select id={`wf-svc-${s.id}`} value={s.serviceId} onChange={(e) => edit((w) => ({ ...w, steps: w.steps.map((x) => (x.id === s.id ? { ...x, serviceId: e.target.value, testCaseFile: '', cases: [], caseIds: [], options: {} } : x)), variables: w.variables.filter((v) => v.stepId !== s.id && v.toStepId !== s.id) }))}>
+                    <select id={`wf-svc-${s.id}`} value={s.serviceId} onChange={(e) => edit((w) => ({ ...w, steps: w.steps.map((x) => (x.id === s.id ? { ...x, libraryId: undefined, serviceId: e.target.value, testCaseFile: '', cases: [], caseIds: [], options: {} } : x)), variables: w.variables.filter((v) => v.stepId !== s.id && v.toStepId !== s.id) }))}>
                       <option value="">— choose a service —</option>
                       {services.map((x) => <option key={x.id} value={x.id}>{serviceLabel(x)}</option>)}
                     </select>
@@ -339,6 +319,7 @@ export function WorkflowsPage() {
                     <span className="label">Test-case file</span>
                     <div className="toolbar">
                       <span>{s.testCaseFile ? <strong>{s.testCaseFile}</strong> : <span className="muted">none loaded</span>}</span>
+                      {s.libraryId && library.items.some((item) => item.id === s.libraryId) && <Badge tone="info">Live Studio Library link</Badge>}
                       <button type="button" className="btn small secondary" onClick={() => void loadCases(s, i + 1)}>📂 {s.cases.length ? `Replace file of step ${i + 1}…` : `Load test-case file for step ${i + 1}…`}</button>
                     </div>
                   </div>
@@ -404,6 +385,7 @@ export function WorkflowsPage() {
           <button type="button" className="btn secondary" onClick={addStep}>+ Add step</button>
 
           <h3>Variables passed between steps</h3>
+          <p className="muted">Advanced editor: manage all mappings here, or use Configure variables on the destination step.</p>
           <Help>
             Read a value from the <strong>request</strong> a case sends or from the <strong>response</strong> it gets, and use it in any later case as <code>{'${name}'}</code> (in the body, headers or REST
             path). Examples: take <code>SessionToken</code> from the Login <strong>response</strong> in step 1 and use <code>{'${SessionToken}'}</code> in step 2; or take <code>AccountId</code> from the
@@ -415,83 +397,13 @@ export function WorkflowsPage() {
             <strong> All later cases</strong> keeps the original workflow-wide behavior.
           </Help>
           {extractedByCases.length > 0 && <p className="muted">Already extracted by the selected test cases: <code>{extractedByCases.join(', ')}</code></p>}
-          {draft.variables.map((v, vi) => {
-            const step = draft.steps.find((s) => s.id === v.stepId);
-            const stepCases = step ? step.cases.filter((c) => step.caseIds.includes(c.id)) : [];
-            const targetStep = draft.steps.find((s) => s.id === v.toStepId);
-            return (
-              <div key={v.id} className="wf-var" role="group" aria-label={`Variable ${vi + 1}`}>
-                <div className="field">
-                  <label htmlFor={`wfv-name-${v.id}`}>Name</label>
-                  <input id={`wfv-name-${v.id}`} value={v.name} onChange={(e) => updateVar(v.id, { name: e.target.value })} />
-                </div>
-                <div className="field">
-                  <label htmlFor={`wfv-step-${v.id}`}>From step</label>
-                  <select id={`wfv-step-${v.id}`} value={v.stepId} onChange={(e) => { const st = draft.steps.find((s) => s.id === e.target.value); updateVar(v.id, { stepId: e.target.value, caseId: st?.caseIds[0] ?? '' }); }}>
-                    <option value="">— step —</option>
-                    {draft.steps.map((s, i) => <option key={s.id} value={s.id}>{stepLabel(s, i)}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor={`wfv-from-${v.id}`}>Value from</label>
-                  <select id={`wfv-from-${v.id}`} value={v.from ?? 'response'} onChange={(e) => void changeVarFrom(v, e.target.value as 'request' | 'response')}>
-                    <option value="request">Request</option>
-                    <option value="response">Response</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor={`wfv-case-${v.id}`}>Test case</label>
-                  <select id={`wfv-case-${v.id}`} value={v.caseId} onChange={(e) => updateVar(v.id, { caseId: e.target.value })}>
-                    <option value="">— test case —</option>
-                    {stepCases.map((c) => <option key={c.id} value={c.id}>{c.testCaseId ? `${c.testCaseId} · ` : ''}{c.name}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor={`wfv-to-step-${v.id}`}>To step</label>
-                  <select id={`wfv-to-step-${v.id}`} value={v.toStepId ?? ''} onChange={(e) => {
-                    const target = draft.steps.find((s) => s.id === e.target.value);
-                    updateVar(v.id, { toStepId: target?.id, toCaseId: target ? target.caseIds[0] ?? '' : undefined });
-                  }}>
-                    <option value="">All later cases</option>
-                    {draft.steps.map((s, i) => <option key={s.id} value={s.id}>{stepLabel(s, i)}</option>)}
-                  </select>
-                </div>
-                {v.toStepId && <div className="field">
-                  <label htmlFor={`wfv-to-case-${v.id}`}>Destination test case</label>
-                  <select id={`wfv-to-case-${v.id}`} value={v.toCaseId ?? ''} onChange={(e) => updateVar(v.id, { toCaseId: e.target.value })}>
-                    <option value="">— test case —</option>
-                    {targetStep?.cases.filter((c) => targetStep.caseIds.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.testCaseId ? `${c.testCaseId} · ` : ''}{c.name}</option>)}
-                  </select>
-                </div>}
-                <div className="field">
-                  <label htmlFor={`wfv-src-${v.id}`}>Read from</label>
-                  <select id={`wfv-src-${v.id}`} value={v.source} onChange={(e) => void changeVarSource(v, e.target.value as Extraction['source'])}>
-                    {Object.entries(SOURCE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
-                </div>
-                {v.source === 'variable' ? (
-                  <div className="field">
-                    <label htmlFor={`wfv-path-${v.id}`}>Request variable</label>
-                    <select id={`wfv-path-${v.id}`} value={v.path} onChange={(e) => updateVar(v.id, { path: e.target.value })}>
-                      <option value="">— variable —</option>
-                      {(() => {
-                        const tc = stepCases.find((c) => c.id === v.caseId);
-                        const names = tc ? placeholderNames(tc) : [];
-                        if (v.path && !names.includes(v.path)) names.push(v.path);
-                        return names.map((n) => <option key={n} value={n}>{`\${${n}}`}</option>);
-                      })()}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="field">
-                    <label htmlFor={`wfv-path-${v.id}`}>{SOURCE_LABELS[v.source]}</label>
-                    <input id={`wfv-path-${v.id}`} value={v.path} placeholder={SOURCE_HINTS[v.source]} onChange={(e) => updateVar(v.id, { path: e.target.value })} />
-                  </div>
-                )}
-                <button type="button" className="icon-btn danger" onClick={() => update({ variables: draft.variables.filter((x) => x.id !== v.id) })} aria-label={`Remove variable ${v.name || vi + 1}`}>×</button>
-              </div>
-            );
-          })}
+          <ScrollRegion label="Workflow variable mappings">
+            {draft.variables.map((v, index) => (
+              <WorkflowVariableRow key={v.id} workflow={draft} variable={v} index={index}
+                onChange={(patch) => updateVar(v.id, patch)}
+                onRemove={() => update({ variables: draft.variables.filter((x) => x.id !== v.id) })} />
+            ))}
+          </ScrollRegion>
           <button type="button" className="btn small secondary" disabled={!draft.steps.some((s) => s.caseIds.length)} onClick={addVariable}>+ Add variable</button>
 
           {draft.name.trim() && target ? (
@@ -512,6 +424,9 @@ export function WorkflowsPage() {
           ) : (
             <p className="muted">Name the workflow and add steps to download a test-data template.</p>
           )}
+          {draft && variableStep && <StepVariablesDialog workflow={draft} step={variableStep}
+            onApply={(variables) => edit((w) => ({ ...w, variables: [...w.variables.filter((v) => v.toStepId !== variableStep.id), ...variables] }))}
+            onClose={() => setVariableStepId(undefined)} />}
         </Card>
       )}
     </>

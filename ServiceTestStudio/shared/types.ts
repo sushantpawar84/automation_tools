@@ -410,6 +410,8 @@ export interface WorkflowCaseOptions {
 export interface WorkflowStep {
   id: string;
   serviceId: string;
+  /** Saved Studio Library source, when available in this browser session; embedded cases remain the offline copy. */
+  libraryId?: string;
   /** Name of the test-case file the cases were loaded from (shown to the user). */
   testCaseFile: string;
   /** The cases of that file, stored in the workflow so it is self-contained. */

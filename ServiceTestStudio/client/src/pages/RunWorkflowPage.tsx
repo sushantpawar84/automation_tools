@@ -9,6 +9,7 @@ import { Badge, Card, Empty, Help } from '../components/ui.tsx';
 import { WorkflowPreviewDialog } from '../components/WorkflowPreviewDialog.tsx';
 import { openFromLocation, parseJsonFile } from '../fileSave.ts';
 import { useApp, workflowDirty } from '../state.tsx';
+import { syncWorkflowLibrary } from '../workflowLibrary.ts';
 import { useOpenWorkflowFile } from './WorkflowsPage.tsx';
 
 interface Row {
@@ -72,7 +73,10 @@ export function RunWorkflowPage() {
   const timer = useRef<number>(undefined);
 
   const defaultEnv = defaultEnvironmentId ?? environments[0]?.id ?? '';
-  const rowFor = (workflow: Workflow, unsaved: boolean): Row => ({ key: newId(), workflow, unsaved, start: 'afterPrevious', at: localInput(60), environmentId: defaultEnv, failurePolicy: 'stop' });
+  const rowFor = (workflow: Workflow, unsaved: boolean): Row => {
+    const synced = syncWorkflowLibrary(workflow, library.items).workflow;
+    return { key: newId(), workflow: synced, unsaved: unsaved || synced !== workflow, start: 'afterPrevious', at: localInput(60), environmentId: defaultEnv, failurePolicy: 'stop' };
+  };
   const openUnsaved = !!openWorkflow && (workflowDirty(openWorkflow) || !openWorkflow.fileName);
   const choices = [
     ...(openWorkflow && openWorkflow.workflow.steps.length && (openUnsaved || !(library.workflows ?? []).some((x) => x.id === openWorkflow.workflow.id))
@@ -94,6 +98,16 @@ export function RunWorkflowPage() {
     setRows((r) => (r.every((x) => known(x.workflow.id)) ? r : r.filter((x) => known(x.workflow.id))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [library.workflows, openWorkflow?.workflow.id]);
+  useEffect(() => {
+    setRows((current) => {
+      const refreshed = current.map((row) => {
+        const workflow = syncWorkflowLibrary(row.workflow, library.items).workflow;
+        return workflow === row.workflow ? row : { ...row, workflow, unsaved: true };
+      });
+      return refreshed.some((row, i) => row !== current[i]) ? refreshed : current;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [library.items]);
   // Rows with an environment that no longer exists, or none yet, take the default.
   useEffect(() => {
     setRows((r) => (r.some((x) => x.environmentId && !environments.some((e) => e.id === x.environmentId)) ? r.map((x) => (x.environmentId && !environments.some((e) => e.id === x.environmentId) ? { ...x, environmentId: defaultEnv } : x)) : r));
@@ -117,6 +131,7 @@ export function RunWorkflowPage() {
 
   const targets = useMemo(() => rows.map((r) => workflowTarget(r.workflow)), [rows]);
   const distinct = rows.filter((r, i) => rows.findIndex((x) => x.workflow.id === r.workflow.id) === i);
+  const libraryWarnings = distinct.flatMap((row) => syncWorkflowLibrary(row.workflow, library.items).warnings.map((warning) => `${row.workflow.name}: ${warning}`));
   const dataFor = (w: Workflow): TestDataFile | undefined => data?.data[w.id];
 
   const add = (key: string) => {
@@ -244,6 +259,7 @@ export function RunWorkflowPage() {
   return (
     <>
       {preview && <WorkflowPreviewDialog workflow={preview.workflow} testData={preview.testData} runId={preview.runId} onClose={() => setPreview(undefined)} />}
+      {libraryWarnings.length > 0 && <div className="callout warn" role="alert"><ul>{libraryWarnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></div>}
       {asking && (
         <CaseInputDialog
           key={`${asking.it.runId}-${asking.it.pendingInput!.caseIndex}`}
