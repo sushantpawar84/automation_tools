@@ -87,6 +87,16 @@ jobs:
         env:
           PW_CHANNEL: chromium
         run: npm run test:e2e:sanity
+      - name: Upload E2E report (failures only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: STS_e2e_report_attempt_${{ github.run_attempt }}
+          path: |
+            ServiceTestStudio/playwright-report
+            ServiceTestStudio/test-results
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Build standalone and server packages
         run: node scripts/build-release.mjs "$RELEASE_VERSION"
       - name: Verify both packages as users run them (incl. installing the auto-start task)
